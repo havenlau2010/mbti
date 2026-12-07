@@ -1,0 +1,52 @@
+# 心镜 · MindPrism（MBTI 荣格八维性格测试与双人合盘 MVP）
+
+面向国内市场设计的 MBTI 性格测试与双人合盘全栈 Web MVP，采用 **ASP.NET Core 10 Web API + EF Core SQLite + Vue 3 (TypeScript) + Vite + Tailwind CSS** 构建，支持后期无缝扩展微信小程序端。
+
+## 核心功能亮点
+
+1. **双轨题库与心理测量算分引擎**
+   - **极速精准版（28 题）**：3 分钟快速定型四字母 + `-A/-T` 亚型。
+   - **专业荣格八维版（72 题）**：五维光谱 + `Ni/Ne/Si/Se/Ti/Te/Fi/Fe` 八维认知功能独立测量，支持临界摇摆（44%–56%）与非典型高分功能识别。
+2. **零成本组合式动态报告引擎（`IReportGenerator`）**
+   - 由 **16 型主档案 + `-A/-T` 亚型修正 + 临界摇摆维度解析 + 荣格八维功能栈 + 职业/亲密关系指南**积木拼装而成，毫秒级响应且二期可零重构切换为大模型 AI 生成。
+   - **防白嫖接口设计**：未付费状态下，后端仅返回免费基础画像与章节导语，绝不下发付费正文。
+3. **社交裂变、双人合盘与 16 型人格图鉴**
+   - 内置 **3:4 小红书/朋友圈专属分享海报**（个人海报 + **双人合盘专属海报**，含本地二维码与短码，支持高清 PNG 导出）。
+   - 支持 **链接邀请合盘** 与 **8 位短码秒合盘**，动态计算契合度、关系原型及付费版《沟通翻译器与急救降温话术》。
+   - 提供 **16 型人格图鉴百科**（`/types` 与 `/types/:typeCode`），支持按 NT/NF/SJ/SP 阵营筛选、关键词搜索与荣格四维功能栈科普。
+4. **免登录买断闭环与运营数据看板**
+   - 通过 `X-Visitor-Token` 实现零门槛开测与下单；沙盒支付成功后生成 **6 位找回口令**，支持跨设备凭「订单号 + 口令」找回已购报告。
+   - **运营数据看板**（`/admin`）：展示总测评数、今日新增、合盘完成数、累计营收、个人/合盘转化率、16 型实测分布及最近订单流水（默认演示密钥：`mindprism-admin-2026`，可在 `appsettings.json` 的 `Admin:AccessKey` 修改）。
+
+---
+
+## 本地启动指南
+
+### 1. 启动后端（.NET 10 Web API）
+
+```bash
+cd backend
+dotnet test
+dotnet run --project src/Mbti.Api/Mbti.Api.csproj
+```
+
+- 默认监听：`http://localhost:5088`
+- 数据库：首次启动会自动在程序输出目录创建 `mbti.db`（SQLite）并自动写入 `quick_28` 与 `pro_72` 两套题库。
+
+### 2. 启动前端（Vue 3 + Vite）
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+- 默认访问：`http://localhost:5173`（Vite 已配置将 `/api` 代理至 `http://localhost:5088`）。
+
+---
+
+## 商业化与后续扩展说明
+
+- **默认定价配置**：位于 `backend/src/Mbti.Api/appsettings.json` 的 `Pricing` 节点（个人深度报告 `1990` 分 = ¥19.9，双人合盘报告 `990` 分 = ¥9.9）。
+- **接入真实微信支付**：实现 `Mbti.Domain.Interfaces.IPaymentGateway` 替换 `MockPaymentGateway`，并在 `OrdersController` 增加微信支付 V3 异步回调验签接口即可。
+- **后期接入微信小程序**：后端 `Mbti.Api` 可直接复用，新增小程序端登录接口将 `OpenId` 映射为当前的 `VisitorToken` 即可无缝打通数据。

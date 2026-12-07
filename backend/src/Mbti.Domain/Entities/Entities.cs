@@ -1,0 +1,79 @@
+using Mbti.Domain.Enums;
+
+namespace Mbti.Domain.Entities;
+
+public class Questionnaire
+{
+    public int Id { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Subtitle { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public int EstimatedMinutes { get; set; }
+    public int QuestionCount { get; set; }
+    public bool IncludesJungianFunctions { get; set; }
+    public List<Question> Questions { get; set; } = [];
+}
+
+public class Question
+{
+    public int Id { get; set; }
+    public int QuestionnaireId { get; set; }
+    public Questionnaire? Questionnaire { get; set; }
+    public int OrderIndex { get; set; }
+    public string Prompt { get; set; } = string.Empty;
+    public string? ScenarioTag { get; set; }
+    /// <summary>
+    /// EI, SN, TF, JP, AT, Ni, Ne, Si, Se, Ti, Te, Fi, Fe
+    /// </summary>
+    public string Dimension { get; set; } = string.Empty;
+    /// <summary>
+    /// +1 表示同意倾向于维度首字母(E/S/T/J/A 或对应八维功能)；-1 表示同意倾向于对立极(I/N/F/P/T)
+    /// </summary>
+    public int Direction { get; set; } = 1;
+    public double Weight { get; set; } = 1.0;
+}
+
+public class TestSession
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string ShareCode { get; set; } = string.Empty;
+    public string VisitorToken { get; set; } = string.Empty;
+    public string? Nickname { get; set; }
+    public string QuestionnaireCode { get; set; } = string.Empty;
+    public string AnswersJson { get; set; } = "[]";
+    public string ResultType { get; set; } = string.Empty;
+    public string IdentityVariant { get; set; } = "A";
+    public string ScoresJson { get; set; } = "{}";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class CompatibilityRecord
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string InviteCode { get; set; } = string.Empty;
+    public Guid InitiatorSessionId { get; set; }
+    public TestSession? InitiatorSession { get; set; }
+    public Guid? PartnerSessionId { get; set; }
+    public TestSession? PartnerSession { get; set; }
+    public int OverallScore { get; set; }
+    public string RelationArchetype { get; set; } = string.Empty;
+    public string SummaryJson { get; set; } = "{}";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? CompletedAt { get; set; }
+}
+
+public class Order
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string OrderNo { get; set; } = string.Empty;
+    public string VisitorToken { get; set; } = string.Empty;
+    public ProductType ProductType { get; set; }
+    public string TargetId { get; set; } = string.Empty;
+    public int AmountCents { get; set; }
+    public OrderStatus Status { get; set; } = OrderStatus.Pending;
+    public PayChannel PayChannel { get; set; } = PayChannel.Mock;
+    public string RecoveryPin { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? PaidAt { get; set; }
+}

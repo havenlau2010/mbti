@@ -1,0 +1,29 @@
+services:
+  mbti-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: mbti-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5088:5088"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - TZ=Asia/Shanghai
+      - ConnectionStrings__DefaultConnection=Data Source=/app/data/mindprism.db
+      - Admin__AccessKey=mindprism-admin-2026
+      - Pricing__PersonalDeepReportCents=1990
+      - Pricing__CoupleCompatibilityReportCents=990
+    volumes:
+      - ./data:/app/data
+
+  mbti-web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: mbti-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8088:80"
+    depends_on:
+      - mbti-api

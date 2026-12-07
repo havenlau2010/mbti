@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #FAF7F2;
+    color: #26231E;
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(59, 122, 107, 0.055), transparent 42%),
+      radial-gradient(circle at 88% 12%, rgba(192, 72, 81, 0.05), transparent 40%);
+    background-attachment: fixed;
+  }
+}
+
+/* 书卷宋体标题栈（纯本地系统字体，避免 html-to-image 跨域字体报错） */
+.font-serif-cn {
+  font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "华文中宋", "SimSun", Georgia, serif;
+}
+
+/* 温润宣纸卡片 */
+.paper-card {
+  background-color: rgba(255, 253, 249, 0.94);
+  border: 1px solid #EAE2D6;
+  box-shadow: 0 10px 30px -14px rgba(84, 68, 48, 0.08);
+}
+
+/* 水墨霞光弥散意境首屏底纹 */
+.mist-hero {
+  background:
+    radial-gradient(circle at 16% 22%, rgba(59, 122, 107, 0.12), transparent 52%),
+    radial-gradient(circle at 84% 18%, rgba(192, 72, 81, 0.10), transparent 48%),
+    radial-gradient(circle at 52% 88%, rgba(182, 141, 64, 0.10), transparent 55%),
+    linear-gradient(180deg, #FFFDF9 0%, #F6EFE4 100%);
+  border: 1px solid #E6DDD0;
+  box-shadow: 0 14px 38px -18px rgba(84, 68, 48, 0.12);
+}
+
+/* 鎏金秘卷卡片（深度报告待启封） */
+.gold-card {
+  background: linear-gradient(155deg, #FFFDF9 0%, #FAF3E6 100%);
+  border: 1px solid #E2CFAF;
+  box-shadow: 0 12px 32px -14px rgba(156, 118, 52, 0.14);
+}
+
+/* 朱砂小印章角标 */
+.seal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid rgba(192, 72, 81, 0.38);
+  background-color: rgba(192, 72, 81, 0.06);
+  color: #B23A43;
+}
+
+.fade-slide-enter-active,
+.fade-slide-leave-active {
+  transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fade-slide-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.fade-slide-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}

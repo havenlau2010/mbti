@@ -1,0 +1,410 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  Share2,
+  Users,
+  Lock,
+  Sparkles,
+  CheckCircle2,
+  Copy,
+  Briefcase,
+  Heart,
+  Compass
+} from 'lucide-vue-next'
+import { api, type PersonalReportPreview } from '../api/client'
+import { formatYuan, getGroupTheme, getTypeAvatarUrl } from '../utils/theme'
+import JungianRadarChart from '../components/JungianRadarChart.vue'
+import SharePosterModal from '../components/SharePosterModal.vue'
+import SandboxCheckoutModal from '../components/SandboxCheckoutModal.vue'
+
+const route = useRoute()
+const router = useRouter()
+const shareCode = computed(() => String(route.params.shareCode || ''))
+
+const report = ref<PersonalReportPreview | null>(null)
+const loading = ref(true)
+const errorMsg = ref('')
+
+const posterOpen = ref(false)
+const checkoutOpen = ref(false)
+const inviteCode = ref<string | null>(null)
+const inviteCopied = ref(false)
+const partnerCodeInput = ref('')
+const pairError = ref('')
+const pairing = ref(false)
+
+const theme = computed(() => getGroupTheme(report.value?.profile.group))
+
+async function fetchReport() {
+  loading.value = true
+  errorMsg.value = ''
+  try {
+    report.value = await api.getAssessment(shareCode.value)
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '加载报告失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(fetchReport)
+
+async function openPosterWithInvite() {
+  if (!inviteCode.value && report.value) {
+    try {
+      const res = await api.createCompatibilityInvite(report.value.shareCode)
+      inviteCode.value = res.inviteCode
+    } catch {
+      // 回退展示个人结果二维码
+    }
+  }
+  posterOpen.value = true
+}
+
+async function createAndCopyInvite() {
+  if (!report.value) return
+  try {
+    if (!inviteCode.value) {
+      const res = await api.createCompatibilityInvite(report.value.shareCode)
+      inviteCode.value = res.inviteCode
+    }
+    const url = `${window.location.origin}/compatibility/${inviteCode.value}`
+    await navigator.clipboard.writeText(
+      `邀你共启「心镜 · 双人合盘」，看看我们的性格默契指数：${url}`
+    )
+    inviteCopied.value = true
+    setTimeout(() => (inviteCopied.value = false), 2500)
+  } catch {
+    // ignore
+  }
+}
+
+async function handlePairPartner() {
+  if (!report.value) return
+  pairError.value = ''
+  const target = partnerCodeInput.value.trim().toUpperCase()
+  if (!target) {
+    pairError.value = '请输入好友的 8 位测评短码'
+    return
+  }
+  pairing.value = true
+  try {
+    const res = await api.pairCompatibility({
+      initiatorShareCode: report.value.shareCode,
+      partnerShareCode: target
+    })
+    router.push(`/compatibility/${res.inviteCode}`)
+  } catch (err) {
+    pairError.value = err instanceof Error ? err.message : '合盘失败'
+  } finally {
+    pairing.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="mx-auto max-w-3xl px-4 py-6 sm:py-10">
+    <div v-if="loading" class="space-y-4">
+      <div class="h-56 animate-pulse rounded-3xl bg-[#EFE9DE]" />
+      <div class="h-64 animate-pulse rounded-3xl bg-[#EFE9DE]" />
+    </div>
+
+    <div v-else-if="errorMsg" class="rounded-2xl border border-[#E6B8B8] bg-[#FDF2F2] p-6 text-center text-sm text-[#A8383B]">
+      {{ errorMsg }}
+    </div>
+
+    <template v-else-if="report">
+      <!-- 顶部传统色丝绸感人格主卷 -->
+      <section
+        class="relative overflow-hidden rounded-3xl bg-gradient-to-br p-6 text-[#FFFDF9] shadow-lg sm:p-8"
+        :class="theme.gradient"
+      >
+        <!-- 东方圆月几何暗纹 -->
+        <svg class="pointer-events-none absolute -right-12 -top-12 h-56 w-56 opacity-15" viewBox="0 0 220 220">
+          <circle cx="110" cy="110" r="92" fill="none" stroke="white" stroke-width="1.4" />
+          <circle cx="110" cy="110" r="64" fill="none" stroke="white" stroke-width="1" stroke-dasharray="4 6" />
+        </svg>
+
+        <div class="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs text-white/80">
+          <span>
+            {{ report.nickname ? `${report.nickname} 的心镜卷宗` : '心镜人格卷宗' }} · 短码
+            <strong class="font-mono text-white">{{ report.shareCode }}</strong>
+          </span>
+          <span class="rounded-full border border-white/25 bg-white/12 px-3 py-0.5 text-[11px] tracking-wide backdrop-blur">
+            {{ theme.cnName }} · 稀有度 {{ report.profile.rarity }}
+          </span>
+        </div>
+
+        <div class="relative z-10 mt-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div class="flex items-center gap-4">
+            <div class="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 p-2 backdrop-blur-sm sm:h-24 sm:w-24">
+              <img
+                :src="getTypeAvatarUrl(report.profile.typeCode)"
+                :alt="report.profile.typeCode"
+                class="h-full w-full object-contain drop-shadow"
+              />
+            </div>
+            <div>
+              <div class="flex flex-wrap items-baseline gap-2.5">
+                <h1 class="font-serif-cn text-3xl font-bold tracking-wide sm:text-5xl">{{ report.profile.fullTypeCode }}</h1>
+                <span class="font-serif-cn text-lg font-semibold text-white/95 sm:text-xl">{{ report.profile.title }}</span>
+              </div>
+              <p class="font-serif-cn mt-2 text-xs tracking-wide text-white/90 sm:text-sm">
+                「{{ report.profile.motto }}」
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl border border-white/40 bg-[#FFFDF9] px-4 py-2.5 text-xs font-bold text-[#26231E] shadow-sm transition hover:-translate-y-0.5"
+            @click="openPosterWithInvite"
+          >
+            <Share2 class="h-4 w-4 text-[#B23A43]" />
+            <span>生成国风分享签卡</span>
+          </button>
+        </div>
+
+        <p class="relative z-10 mt-4 text-sm leading-relaxed text-white/90">{{ report.profile.overview }}</p>
+
+        <div class="relative z-10 mt-4 flex flex-wrap gap-2">
+          <span
+            v-for="kw in report.profile.keywords"
+            :key="kw"
+            class="rounded-full border border-white/20 bg-white/12 px-3 py-1 text-xs font-medium tracking-wide backdrop-blur"
+          >
+            {{ kw }}
+          </span>
+        </div>
+      </section>
+
+      <!-- 五维光谱 + 荣格八维雷达图 -->
+      <section class="mt-6 grid gap-5 sm:grid-cols-2">
+        <div class="paper-card rounded-3xl p-5 sm:p-6">
+          <div class="flex items-center gap-2">
+            <span class="h-3.5 w-1 rounded-full" :style="{ backgroundColor: theme.accentHex }" />
+            <h2 class="font-serif-cn text-sm font-bold tracking-wide text-[#26231E]">五维人格倾向光谱</h2>
+          </div>
+          <div class="mt-4 space-y-4">
+            <div v-for="dim in report.scores.dimensions" :key="dim.key">
+              <div class="flex items-center justify-between text-xs font-semibold">
+                <span :class="dim.leftPercent >= 50 ? theme.text : 'text-[#9C9286]'">
+                  {{ dim.leftLabel }} {{ dim.leftPercent }}%
+                </span>
+                <span
+                  v-if="dim.isBorderline"
+                  class="rounded-full border border-[#DFC9A3] bg-[#FBF4E6] px-2 py-0.5 text-[10px] font-medium text-[#8C6223]"
+                >
+                  中庸摇摆态
+                </span>
+                <span :class="dim.rightPercent > 50 ? theme.text : 'text-[#9C9286]'">
+                  {{ dim.rightPercent }}% {{ dim.rightLabel }}
+                </span>
+              </div>
+              <div class="mt-1.5 flex h-2 overflow-hidden rounded-full bg-[#EDE6DA]">
+                <div
+                  class="h-full rounded-full transition-all"
+                  :style="{ width: dim.leftPercent + '%', backgroundColor: theme.accentHex }"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="paper-card rounded-3xl p-5 sm:p-6">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="h-3.5 w-1 rounded-full" :style="{ backgroundColor: theme.accentHex }" />
+              <h2 class="font-serif-cn text-sm font-bold tracking-wide text-[#26231E]">荣格八维认知图谱</h2>
+            </div>
+            <span class="text-[11px] font-medium text-[#8C8378]">
+              {{ report.scores.functionStack.join(' · ') }}
+            </span>
+          </div>
+          <JungianRadarChart
+            class="mt-2"
+            :functions="report.scores.jungianFunctions"
+            :accent-hex="theme.accentHex"
+          />
+        </div>
+      </section>
+
+      <!-- 免费核心洞察 -->
+      <section class="paper-card mt-6 rounded-3xl p-6">
+        <h2 class="font-serif-cn flex items-center gap-2 text-base font-bold tracking-wide text-[#26231E]">
+          <Sparkles class="h-4 w-4 text-[#B68D40]" />
+          <span>观己 · 本真性情速览</span>
+        </h2>
+        <ul class="mt-3.5 space-y-2.5">
+          <li
+            v-for="(item, i) in report.freeHighlights"
+            :key="i"
+            class="flex items-start gap-2.5 text-sm leading-relaxed text-[#4A433B]"
+          >
+            <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0 text-[#3B7A6B]" />
+            <span>{{ item }}</span>
+          </li>
+        </ul>
+        <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-[#EFE8DC] pt-3.5 text-xs text-[#8C8378]">
+          <span>同频人物参照：</span>
+          <span
+            v-for="c in report.profile.celebrityMatches"
+            :key="c"
+            class="rounded-lg border border-[#E7DFD2] bg-[#FAF7F2] px-2.5 py-0.5 font-medium text-[#59524A]"
+          >
+            {{ c }}
+          </span>
+        </div>
+      </section>
+
+      <!-- 双人合盘红线结缘卡片 -->
+      <section class="mt-6 rounded-3xl border border-[#EAD4D6] bg-gradient-to-r from-[#FDF6F6] to-[#FAF3EB] p-6">
+        <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div>
+            <h2 class="font-serif-cn flex items-center gap-2 text-base font-bold tracking-wide text-[#26231E]">
+              <Users class="h-4 w-4 text-[#C04851]" />
+              <span>知人 · 邀 TA 共启双人合盘</span>
+            </h2>
+            <p class="mt-1 text-xs text-[#6E665C]">
+              生成专属合盘帖发给伴侣或挚友，或直接填入对方 8 位短码推演相处之道
+            </p>
+          </div>
+          <button
+            type="button"
+            class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#DFC0C3] bg-[#FFFDF9] px-4 py-2.5 text-xs font-semibold text-[#B23A43] shadow-2xs transition hover:bg-[#FCF0F1]"
+            @click="createAndCopyInvite"
+          >
+            <Copy class="h-3.5 w-3.5" />
+            <span>{{ inviteCopied ? '已复制合盘邀约链接' : '复制合盘邀约链接' }}</span>
+          </button>
+        </div>
+
+        <div class="mt-4 flex gap-2">
+          <input
+            v-model="partnerCodeInput"
+            type="text"
+            maxlength="12"
+            placeholder="输入好友的 8 位测评短码直接合盘"
+            class="flex-1 rounded-xl border border-[#E2CED0] bg-[#FFFDF9] px-3.5 py-2.5 text-xs font-mono uppercase text-[#26231E] placeholder-[#ACA397] outline-none focus:border-[#C04851]"
+            @keyup.enter="handlePairPartner"
+          />
+          <button
+            type="button"
+            :disabled="pairing"
+            class="rounded-xl bg-[#B23A43] px-4 py-2.5 text-xs font-semibold text-[#FFFDF9] transition hover:bg-[#992F37] disabled:opacity-60"
+            @click="handlePairPartner"
+          >
+            {{ pairing ? '合盘中...' : '即刻合盘' }}
+          </button>
+        </div>
+        <p v-if="pairError" class="mt-1.5 text-xs text-[#B23A43]">{{ pairError }}</p>
+      </section>
+
+      <!-- 付费墙：鎏金秘卷待启封 -->
+      <section v-if="!report.isUnlocked" class="gold-card mt-6 rounded-3xl p-6 sm:p-7">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="inline-flex items-center gap-1 rounded-full border border-[#DFC9A3] bg-[#F5EBD8] px-3 py-0.5 text-[11px] font-semibold text-[#8C6223]">
+              <Lock class="h-3 w-3" />
+              心镜深度长卷 · 待启封
+            </span>
+            <h2 class="font-serif-cn mt-2 text-lg font-bold tracking-wide text-[#26231E] sm:text-xl">
+              {{ report.profile.fullTypeCode }} 个人荣格八维精解长卷（约 3,160 字）
+            </h2>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-[#9C9286] line-through">原价 ¥49</div>
+            <div class="font-serif-cn text-2xl font-bold text-[#B23A43]">{{ formatYuan(report.unlockPriceCents) }}</div>
+          </div>
+        </div>
+
+        <div class="mt-5 space-y-3">
+          <div
+            v-for="ch in report.lockedChapters"
+            :key="ch.key"
+            class="rounded-2xl border border-[#EAE0CE] bg-[#FFFDF9]/90 p-4"
+          >
+            <div class="flex items-center justify-between gap-2 text-sm font-bold text-[#26231E]">
+              <span class="font-serif-cn">{{ ch.title }}</span>
+              <span class="shrink-0 text-xs font-normal text-[#9C9286]">约 {{ ch.estimatedWords }} 字</span>
+            </div>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#6E665C]">{{ ch.teaser }}</p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#26231E] py-4 text-sm font-semibold tracking-wider text-[#F7E7CE] shadow-md transition hover:bg-[#38332E]"
+          @click="checkoutOpen = true"
+        >
+          <Lock class="h-4 w-4 text-[#D4AF37]" />
+          <span>启封完整深度长卷（{{ formatYuan(report.unlockPriceCents) }} 一次买断 · 永久可阅）</span>
+        </button>
+      </section>
+
+      <!-- 已解锁：完整深度长卷书页阅读器 -->
+      <section v-else-if="report.fullReport" class="mt-6 space-y-5">
+        <div class="rounded-3xl border border-[#CBE1DA] bg-[#EEF6F3] p-5 sm:p-6">
+          <div class="text-xs font-semibold text-[#2D6659]">心镜深度长卷 · 已启封</div>
+          <h2 class="font-serif-cn mt-1 text-lg font-bold text-[#26231E]">{{ report.fullReport.subtypeHeadline }}</h2>
+          <div class="mt-3 flex flex-wrap gap-4 text-xs text-[#4A433B]">
+            <span class="flex items-center gap-1.5">
+              <Briefcase class="h-3.5 w-3.5 text-[#2D6659]" />
+              契合事业：{{ report.fullReport.recommendedCareers.join(' / ') }}
+            </span>
+            <span class="flex items-center gap-1.5">
+              <Heart class="h-3.5 w-3.5 text-[#C04851]" />
+              良缘参照：{{ report.fullReport.idealPartnerTypes.join(' / ') }}
+            </span>
+          </div>
+        </div>
+
+        <article
+          v-for="ch in report.fullReport.chapters"
+          :key="ch.key"
+          class="paper-card rounded-3xl p-6 sm:p-7"
+        >
+          <div class="flex items-center gap-2">
+            <span class="h-4 w-1 rounded-full" :style="{ backgroundColor: theme.accentHex }" />
+            <h3 class="font-serif-cn text-base font-bold tracking-wide text-[#26231E]">{{ ch.title }}</h3>
+          </div>
+          <p class="mt-1.5 text-xs font-medium" :class="theme.text">{{ ch.summary }}</p>
+
+          <div class="mt-4 space-y-3.5 text-sm leading-loose text-[#3D3730]">
+            <p v-for="(p, idx) in ch.paragraphs" :key="idx">{{ p }}</p>
+          </div>
+
+          <div class="mt-5 rounded-2xl border border-[#EAE2D6] bg-[#FAF7F2] p-4">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-[#4A433B]">
+              <Compass class="h-3.5 w-3.5 text-[#B68D40]" />
+              <span class="font-serif-cn tracking-wide">知行处方笺</span>
+            </div>
+            <ul class="mt-2 space-y-1.5 text-xs leading-relaxed text-[#59524A]">
+              <li v-for="(tip, idx) in ch.actionTips" :key="idx">• {{ tip }}</li>
+            </ul>
+          </div>
+        </article>
+      </section>
+    </template>
+
+    <SharePosterModal
+      v-if="report"
+      :open="posterOpen"
+      :report="report"
+      :invite-code="inviteCode"
+      @close="posterOpen = false"
+    />
+
+    <SandboxCheckoutModal
+      v-if="report"
+      :open="checkoutOpen"
+      product-type="PersonalDeepReport"
+      :target-id="report.shareCode"
+      :amount-cents="report.unlockPriceCents"
+      :title="`${report.profile.fullTypeCode} 个人荣格八维精解长卷`"
+      @close="checkoutOpen = false"
+      @unlocked="fetchReport"
+    />
+  </div>
+</template>

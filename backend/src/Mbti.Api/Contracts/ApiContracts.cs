@@ -1,0 +1,81 @@
+using Mbti.Domain.Enums;
+using Mbti.Domain.Models;
+
+namespace Mbti.Api.Contracts;
+
+public record SubmitAssessmentRequest(
+    string QuestionnaireCode,
+    string? Nickname,
+    string? InviteCode,
+    List<QuestionAnswerItem> Answers);
+
+public record CreateCompatibilityInviteRequest(string InitiatorShareCode);
+
+public record PairCompatibilityRequest(string? InviteCode, string? InitiatorShareCode, string PartnerShareCode);
+
+public record CreateOrderRequest(
+    ProductType ProductType,
+    string TargetId,
+    PayChannel PayChannel = PayChannel.Mock);
+
+public record RecoverOrderRequest(string OrderNo, string RecoveryPin);
+
+public record QuestionnaireSummaryDto(
+    string Code,
+    string Title,
+    string Subtitle,
+    string Description,
+    int EstimatedMinutes,
+    int QuestionCount,
+    bool IncludesJungianFunctions);
+
+public record QuestionDto(
+    int Id,
+    int OrderIndex,
+    string? ScenarioTag,
+    string Prompt);
+
+public record QuestionnaireDetailDto(
+    string Code,
+    string Title,
+    string Subtitle,
+    string Description,
+    int EstimatedMinutes,
+    int QuestionCount,
+    bool IncludesJungianFunctions,
+    List<QuestionDto> Questions);
+
+public record MyRecordsResponse(
+    List<MyAssessmentItemDto> Assessments,
+    List<MyCompatibilityItemDto> Compatibilities,
+    List<MyOrderItemDto> Orders);
+
+public record MyAssessmentItemDto(
+    string ShareCode,
+    string? Nickname,
+    string QuestionnaireCode,
+    string FullTypeCode,
+    string Title,
+    string Group,
+    bool IsUnlocked,
+    DateTimeOffset CreatedAt);
+
+public record MyCompatibilityItemDto(
+    string InviteCode,
+    bool IsCompleted,
+    bool IsUnlocked,
+    string InitiatorLabel,
+    string? PartnerLabel,
+    int OverallScore,
+    string RelationArchetype,
+    DateTimeOffset CreatedAt);
+
+public record MyOrderItemDto(
+    string OrderNo,
+    ProductType ProductType,
+    string TargetId,
+    int AmountCents,
+    OrderStatus Status,
+    string RecoveryPin,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? PaidAt);

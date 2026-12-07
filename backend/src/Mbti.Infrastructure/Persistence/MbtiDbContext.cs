@@ -1,0 +1,51 @@
+using Mbti.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Mbti.Infrastructure.Persistence;
+
+public class MbtiDbContext(DbContextOptions<MbtiDbContext> options) : DbContext(options)
+{
+    public DbSet<Questionnaire> Questionnaires => Set<Questionnaire>();
+    public DbSet<Question> Questions => Set<Question>();
+    public DbSet<TestSession> TestSessions => Set<TestSession>();
+    public DbSet<CompatibilityRecord> CompatibilityRecords => Set<CompatibilityRecord>();
+    public DbSet<Order> Orders => Set<Order>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Questionnaire>(entity =>
+        {
+            entity.HasIndex(q => q.Code).IsUnique();
+            entity.HasMany(q => q.Questions)
+                .WithOne(x => x.Questionnaire)
+                .HasForeignKey(x => x.QuestionnaireId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TestSession>(entity =>
+        {
+            entity.HasIndex(s => s.ShareCode).IsUnique();
+            entity.HasIndex(s => s.VisitorToken);
+        });
+
+        modelBuilder.Entity<CompatibilityRecord>(entity =>
+        {
+            entity.HasIndex(c => c.InviteCode).IsUnique();
+            entity.HasOne(c => c.InitiatorSession)
+                .WithMany()
+                .HasForeignKey(c => c.InitiatorSessionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(c => c.PartnerSession)
+                .WithMany()
+                .HasForeignKey(c => c.PartnerSessionId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Order>(entity =>
+        {
+            entity.HasIndex(o => o.OrderNo).IsUnique();
+            entity.HasIndex(o => o.VisitorToken);
+            entity.HasIndex(o => new { o.TargetId, o.ProductType, o.Status });
+        });
+    }
+}

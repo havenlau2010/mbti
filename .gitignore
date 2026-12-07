@@ -1,0 +1,25 @@
+# .NET build artifacts
+backend/**/bin/
+backend/**/obj/
+*.user
+*.suo
+.vs/
+
+# SQLite & local data
+*.db
+*.db-shm
+*.db-wal
+data/
+
+# Node & Vite build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment & IDE
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
