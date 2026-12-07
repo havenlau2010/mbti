@@ -10,6 +10,7 @@ public class MbtiDbContext(DbContextOptions<MbtiDbContext> options) : DbContext(
     public DbSet<TestSession> TestSessions => Set<TestSession>();
     public DbSet<CompatibilityRecord> CompatibilityRecords => Set<CompatibilityRecord>();
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<AiFollowUp> AiFollowUps => Set<AiFollowUp>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -46,6 +47,11 @@ public class MbtiDbContext(DbContextOptions<MbtiDbContext> options) : DbContext(
             entity.HasIndex(o => o.OrderNo).IsUnique();
             entity.HasIndex(o => o.VisitorToken);
             entity.HasIndex(o => new { o.TargetId, o.ProductType, o.Status });
+        });
+
+        modelBuilder.Entity<AiFollowUp>(entity =>
+        {
+            entity.HasIndex(x => new { x.ShareCode, x.VisitorToken });
         });
     }
 }

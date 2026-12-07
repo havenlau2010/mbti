@@ -11,10 +11,17 @@ public class MockPaymentGateway : IPaymentGateway
         return Task.FromResult(new PaymentIntentResult
         {
             OrderNo = order.OrderNo,
+            Provider = "Mock",
             Channel = order.PayChannel,
             AmountCents = order.AmountCents,
             PayHint = "当前为 MVP 沙盒收银台，支持一键模拟支付回调解锁报告；生产环境可在此接入微信支付 V3。",
             SupportsMockPay = true
         });
     }
+
+    public Task<WeChatPayNotifyPayload?> VerifyAndParseWeChatNotifyAsync(
+        string rawBody,
+        IDictionary<string, string> headers,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<WeChatPayNotifyPayload?>(null);
 }

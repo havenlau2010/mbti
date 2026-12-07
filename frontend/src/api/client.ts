@@ -112,6 +112,16 @@ export interface CompatibilityFull {
   coolDownScripts: string[]
 }
 
+export interface InitiatorPairInfo {
+  shareCode: string
+  nickname: string
+  fullTypeCode: string
+  title: string
+  group: string
+  motto: string
+  pairedCount: number
+}
+
 export interface CompatibilityPreview {
   inviteCode: string
   isCompleted: boolean
@@ -127,6 +137,27 @@ export interface CompatibilityPreview {
   freeSparkPoints: string[]
   lockedChapters: ReportChapterPreview[]
   fullReport?: CompatibilityFull | null
+}
+
+export type ProductTypeCode =
+  | 'PersonalDeepReport'
+  | 'CoupleCompatibilityReport'
+  | 'PersonalPlusCoupleBundle'
+
+export interface AiFollowUpItem {
+  id: string
+  question: string
+  answer: string
+  isFallback: boolean
+  createdAt: string
+}
+
+export interface AiFollowUpStatus {
+  customLetter: string
+  letterIsFallback: boolean
+  maxQuestions: number
+  remainingQuestions: number
+  history: AiFollowUpItem[]
 }
 
 export interface MyRecordsResponse {
@@ -152,7 +183,7 @@ export interface MyRecordsResponse {
   }[]
   orders: {
     orderNo: string
-    productType: 'PersonalDeepReport' | 'CoupleCompatibilityReport'
+    productType: ProductTypeCode
     targetId: string
     amountCents: number
     status: 'Pending' | 'Paid' | 'Refunded'
@@ -217,7 +248,7 @@ export interface AdminOverview {
   }[]
   recentOrders: {
     orderNo: string
-    productType: 'PersonalDeepReport' | 'CoupleCompatibilityReport'
+    productType: ProductTypeCode
     targetId: string
     amountCents: number
     status: 'Pending' | 'Paid' | 'Refunded'
@@ -294,6 +325,7 @@ export const api = {
     questionnaireCode: string
     nickname?: string
     inviteCode?: string
+    pairInitiatorShareCode?: string
     answers: { questionId: number; value: number }[]
   }) =>
     request<{ shareCode: string; completedInviteCode?: string | null; report: PersonalReportPreview }>(
@@ -303,6 +335,8 @@ export const api = {
   getAssessment: (shareCode: string) =>
     request<PersonalReportPreview>(`/api/assessments/${encodeURIComponent(shareCode)}`),
   getMyRecords: () => request<MyRecordsResponse>('/api/assessments/my'),
+  getCompatibilityInitiator: (shareCode: string) =>
+    request<InitiatorPairInfo>(`/api/compatibility/initiator/${encodeURIComponent(shareCode)}`),
   createCompatibilityInvite: (initiatorShareCode: string) =>
     request<{ inviteCode: string }>('/api/compatibility/invite', {
       method: 'POST',
@@ -319,10 +353,12 @@ export const api = {
     }),
   getCompatibility: (inviteCode: string) =>
     request<CompatibilityPreview>(`/api/compatibility/${encodeURIComponent(inviteCode)}`),
+  getOrderVouchers: () =>
+    request<{ remainingCoupleVouchers: number }>('/api/orders/vouchers'),
   createOrder: (payload: {
-    productType: 'PersonalDeepReport' | 'CoupleCompatibilityReport'
+    productType: ProductTypeCode
     targetId: string
-    payChannel?: 'Mock' | 'WeChatH5' | 'Alipay'
+    payChannel?: 'Mock' | 'WeChatH5' | 'WeChatNative' | 'Alipay'
   }) =>
     request<{
       orderNo: string
@@ -330,13 +366,37 @@ export const api = {
       amountCents: number
       recoveryPin?: string
       alreadyUnlocked: boolean
-      intent?: { payHint: string }
+      redeemedWithVoucher?: boolean
+      intent?: {
+        payHint: string
+        provider?: string
+        supportsMockPay?: boolean
+        codeUrl?: string | null
+        h5Url?: string | null
+      }
     }>('/api/orders', { method: 'POST', body: JSON.stringify(payload) }),
+  getOrderStatus: (orderNo: string) =>
+    request<{
+      orderNo: string
+      status: 'Pending' | 'Paid' | 'Refunded'
+      productType: ProductTypeCode
+      targetId: string
+      amountCents: number
+      recoveryPin?: string | null
+      paidAt?: string | null
+    }>(`/api/orders/${encodeURIComponent(orderNo)}/status`),
+  getAiFollowUps: (shareCode: string) =>
+    request<AiFollowUpStatus>(`/api/assessments/${encodeURIComponent(shareCode)}/ai-followups`),
+  askAiFollowUp: (shareCode: string, question: string) =>
+    request<{ item: AiFollowUpItem; remainingQuestions: number }>(
+      `/api/assessments/${encodeURIComponent(shareCode)}/ai-followups`,
+      { method: 'POST', body: JSON.stringify({ question }) }
+    ),
   mockPayOrder: (orderNo: string) =>
     request<{
       orderNo: string
       status: string
-      productType: 'PersonalDeepReport' | 'CoupleCompatibilityReport'
+      productType: ProductTypeCode
       targetId: string
       recoveryPin: string
       paidAt: string
@@ -344,7 +404,7 @@ export const api = {
   recoverOrder: (orderNo: string, recoveryPin: string) =>
     request<{
       orderNo: string
-      productType: 'PersonalDeepReport' | 'CoupleCompatibilityReport'
+      productType: ProductTypeCode
       targetId: string
       message: string
     }>('/api/orders/recover', { method: 'POST', body: JSON.stringify({ orderNo, recoveryPin }) }),

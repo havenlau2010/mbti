@@ -20,6 +20,36 @@ public class CompatibilityController(
 {
     private int CompatPriceCents => configuration.GetValue("Pricing:CoupleCompatibilityReportCents", 990);
 
+    [HttpGet("initiator/{shareCode}")]
+    public async Task<ActionResult<object>> GetInitiatorInfo(string shareCode, CancellationToken cancellationToken)
+    {
+        var code = shareCode.Trim().ToUpperInvariant();
+        var session = await db.TestSessions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.ShareCode == code, cancellationToken);
+
+        if (session is null)
+        {
+            return NotFound(new { message = "发起人的测评短码不存在" });
+        }
+
+        var profile = MbtiCatalog.GetProfile(session.ResultType);
+        var pairedCount = await db.CompatibilityRecords
+            .AsNoTracking()
+            .CountAsync(c => c.InitiatorSessionId == session.Id && c.PartnerSessionId != null, cancellationToken);
+
+        return Ok(new
+        {
+            shareCode = session.ShareCode,
+            nickname = string.IsNullOrWhiteSpace(session.Nickname) ? "神秘好友" : session.Nickname!,
+            fullTypeCode = $"{profile.TypeCode}-{session.IdentityVariant}",
+            title = profile.Title,
+            group = profile.Group,
+            motto = profile.Motto,
+            pairedCount
+        });
+    }
+
     [HttpPost("invite")]
     public async Task<ActionResult<object>> CreateInvite(
         [FromBody] CreateCompatibilityInviteRequest request,
@@ -119,6 +149,16 @@ public class CompatibilityController(
 
         if (record is null)
         {
+            var existingPair = await db.CompatibilityRecords
+                .FirstOrDefaultAsync(
+                    c => c.InitiatorSessionId == initiatorSession.Id && c.PartnerSessionId == partnerSession.Id,
+                    cancellationToken);
+
+            if (existingPair is not null)
+            {
+                return await GetByInviteCode(existingPair.InviteCode, cancellationToken);
+            }
+
             record = new CompatibilityRecord
             {
                 InviteCode = ApiHelpers.GenerateCode(8),

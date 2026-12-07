@@ -77,3 +77,14 @@ public class Order
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? PaidAt { get; set; }
 }
+
+public class AiFollowUp
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string ShareCode { get; set; } = string.Empty;
+    public string VisitorToken { get; set; } = string.Empty;
+    public string Question { get; set; } = string.Empty;
+    public string Answer { get; set; } = string.Empty;
+    public bool IsFallback { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}

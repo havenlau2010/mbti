@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { X, ShieldCheck, Lock, Sparkles, CheckCircle2, Copy } from 'lucide-vue-next'
-import { api } from '../api/client'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import QRCode from 'qrcode'
+import { X, ShieldCheck, Lock, Sparkles, CheckCircle2, Copy, Ticket, QrCode } from 'lucide-vue-next'
+import { api, type ProductTypeCode } from '../api/client'
 import { formatYuan } from '../utils/theme'
 
 const props = defineProps<{
   open: boolean
-  productType: 'PersonalDeepReport' | 'CoupleCompatibilityReport'
+  productType: ProductTypeCode
   targetId: string
   amountCents: number
   title: string
@@ -17,24 +18,90 @@ const emit = defineEmits<{
   (e: 'unlocked'): void
 }>()
 
-const channel = ref<'WeChatH5' | 'Alipay'>('WeChatH5')
-const step = ref<'select' | 'success'>('select')
+const channel = ref<'WeChatNative' | 'WeChatH5' | 'Alipay'>('WeChatH5')
+const step = ref<'select' | 'qrcode' | 'success'>('select')
 const loading = ref(false)
 const errorMsg = ref('')
-const orderInfo = ref<{ orderNo: string; recoveryPin: string } | null>(null)
+const orderInfo = ref<{ orderNo: string; recoveryPin: string; redeemedWithVoucher?: boolean } | null>(null)
 const copied = ref(false)
+const selectedPlan = ref<'single' | 'bundle'>('bundle')
+const remainingVouchers = ref(0)
+const payQrDataUrl = ref('')
+const pendingOrderNo = ref('')
+let pollTimer: ReturnType<typeof setInterval> | null = null
+
+function clearPollTimer() {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+onUnmounted(clearPollTimer)
+
+const effectiveProductType = computed<ProductTypeCode>(() => {
+  if (props.productType === 'PersonalDeepReport' && selectedPlan.value === 'bundle') {
+    return 'PersonalPlusCoupleBundle'
+  }
+  return props.productType
+})
+
+const effectiveAmountCents = computed(() => {
+  if (props.productType === 'CoupleCompatibilityReport' && remainingVouchers.value > 0) {
+    return 0
+  }
+  if (props.productType === 'PersonalDeepReport' && selectedPlan.value === 'bundle') {
+    return 2490
+  }
+  return props.amountCents
+})
 
 watch(
   () => props.open,
-  (val) => {
+  async (val) => {
     if (val) {
+      clearPollTimer()
       step.value = 'select'
       errorMsg.value = ''
       orderInfo.value = null
       copied.value = false
+      selectedPlan.value = 'bundle'
+      remainingVouchers.value = 0
+      payQrDataUrl.value = ''
+      pendingOrderNo.value = ''
+      if (props.productType === 'CoupleCompatibilityReport') {
+        try {
+          const res = await api.getOrderVouchers()
+          remainingVouchers.value = res.remainingCoupleVouchers
+        } catch {
+          remainingVouchers.value = 0
+        }
+      }
+    } else {
+      clearPollTimer()
     }
   }
 )
+
+function startOrderPolling(orderNo: string) {
+  clearPollTimer()
+  pollTimer = setInterval(async () => {
+    try {
+      const st = await api.getOrderStatus(orderNo)
+      if (st.status === 'Paid') {
+        clearPollTimer()
+        orderInfo.value = {
+          orderNo: st.orderNo,
+          recoveryPin: st.recoveryPin || '已启封'
+        }
+        step.value = 'success'
+        emit('unlocked')
+      }
+    } catch {
+      // 忽略单次轮询抖动
+    }
+  }, 2500)
+}
 
 async function handleSandboxPay() {
   if (loading.value) return
@@ -42,7 +109,7 @@ async function handleSandboxPay() {
   errorMsg.value = ''
   try {
     const created = await api.createOrder({
-      productType: props.productType,
+      productType: effectiveProductType.value,
       targetId: props.targetId,
       payChannel: channel.value
     })
@@ -50,11 +117,31 @@ async function handleSandboxPay() {
     if (created.alreadyUnlocked) {
       orderInfo.value = {
         orderNo: created.orderNo,
-        recoveryPin: created.recoveryPin || '已启封'
+        recoveryPin: created.recoveryPin || '已启封',
+        redeemedWithVoucher: created.redeemedWithVoucher
       }
       step.value = 'success'
       emit('unlocked')
       return
+    }
+
+    if (created.intent && created.intent.supportsMockPay === false) {
+      if (created.intent.h5Url) {
+        window.location.href = created.intent.h5Url
+        return
+      }
+      if (created.intent.codeUrl) {
+        pendingOrderNo.value = created.orderNo
+        payQrDataUrl.value = await QRCode.toDataURL(created.intent.codeUrl, {
+          width: 220,
+          margin: 1,
+          color: { dark: '#26231E', light: '#FFFDF9' }
+        })
+        step.value = 'qrcode'
+        startOrderPolling(created.orderNo)
+        return
+      }
+      throw new Error('未获取到有效支付链接，请稍后重试')
     }
 
     const paid = await api.mockPayOrder(created.orderNo)
@@ -103,15 +190,59 @@ async function copyOrderCredentials() {
         </div>
 
         <template v-if="step === 'select'">
-          <div class="gold-card mt-4 rounded-2xl p-4">
-            <div class="text-xs text-[#8C6223]">一次买断 · 永久留存可阅</div>
+          <!-- 个人报告时提供两档选择（¥24.9 组合包含 2 张合盘券 vs ¥19.9 单份） -->
+          <div v-if="productType === 'PersonalDeepReport'" class="mt-4 space-y-2.5">
+            <button
+              type="button"
+              class="relative w-full rounded-2xl border p-3.5 text-left transition"
+              :class="selectedPlan === 'bundle' ? 'gold-card border-[#C79F52] ring-1 ring-[#C79F52]' : 'border-[#E7DFD2] bg-[#FAF7F2] hover:bg-[#FFFDF9]'"
+              @click="selectedPlan = 'bundle'"
+            >
+              <span class="absolute -top-2.5 right-3 rounded-full bg-[#B23A43] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
+                超值推荐 · 多加 ¥5 送 2 次合盘
+              </span>
+              <div class="flex items-baseline justify-between gap-2">
+                <div class="font-serif-cn text-sm font-bold text-[#26231E]">{{ title }} + 2 张双人合盘券</div>
+                <div class="text-right">
+                  <span class="mr-1 text-[11px] text-[#9C9286] line-through">¥39.7</span>
+                  <span class="font-serif-cn text-xl font-bold text-[#B23A43]">¥24.9</span>
+                </div>
+              </div>
+              <div class="mt-1 text-[11px] text-[#6E665C]">
+                启封完整个人 3,650+ 字卷宗，额外赠送 2 次好友/伴侣双人合盘免费解锁权
+              </div>
+            </button>
+
+            <button
+              type="button"
+              class="w-full rounded-2xl border p-3.5 text-left transition"
+              :class="selectedPlan === 'single' ? 'border-[#3B7A6B] bg-[#EEF6F3]' : 'border-[#E7DFD2] bg-[#FAF7F2] hover:bg-[#FFFDF9]'"
+              @click="selectedPlan = 'single'"
+            >
+              <div class="flex items-baseline justify-between gap-2">
+                <div class="font-serif-cn text-sm font-bold text-[#26231E]">仅启封 {{ title }}</div>
+                <div class="font-serif-cn text-lg font-bold text-[#26231E]">{{ formatYuan(amountCents) }}</div>
+              </div>
+              <div class="mt-1 text-[11px] text-[#7A7166]">一次买断 · 永久留存可阅</div>
+            </button>
+          </div>
+
+          <!-- 双人合盘：检测是否有可用合盘解锁券 -->
+          <div v-else class="gold-card mt-4 rounded-2xl p-4">
+            <div v-if="remainingVouchers > 0" class="mb-2 inline-flex items-center gap-1 rounded-full bg-[#2D6659] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+              <Ticket class="h-3 w-3" />
+              <span>已命中组合包权益 · 剩余 {{ remainingVouchers }} 张合盘券</span>
+            </div>
+            <div v-else class="text-xs text-[#8C6223]">一次买断 · 双方永久共享可阅</div>
             <div class="mt-1 flex items-baseline justify-between gap-2">
               <div class="font-serif-cn font-bold text-[#26231E]">{{ title }}</div>
-              <div class="font-serif-cn shrink-0 text-2xl font-bold text-[#B23A43]">{{ formatYuan(amountCents) }}</div>
+              <div class="font-serif-cn shrink-0 text-2xl font-bold text-[#B23A43]">
+                {{ effectiveAmountCents === 0 ? '¥0 券抵扣' : formatYuan(effectiveAmountCents) }}
+              </div>
             </div>
           </div>
 
-          <div class="mt-4 space-y-2">
+          <div v-if="effectiveAmountCents > 0" class="mt-4 space-y-2">
             <div class="text-xs font-medium text-[#7A7166]">选择支付方式</div>
             <button
               type="button"
@@ -122,11 +253,27 @@ async function copyOrderCredentials() {
               <div class="flex items-center gap-2.5">
                 <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2BA245] text-xs font-bold text-white">微</span>
                 <div>
-                  <div class="text-sm font-semibold text-[#26231E]">微信支付（沙盒体验）</div>
-                  <div class="text-[11px] text-[#8C8378]">支持 H5 与后续小程序无缝互通</div>
+                  <div class="text-sm font-semibold text-[#26231E]">微信 H5 支付</div>
+                  <div class="text-[11px] text-[#8C8378]">手机浏览器拉起微信付款</div>
                 </div>
               </div>
               <span class="h-4 w-4 rounded-full border-4" :class="channel === 'WeChatH5' ? 'border-[#2BA245]' : 'border-[#D5CBBF]'" />
+            </button>
+
+            <button
+              type="button"
+              class="flex w-full items-center justify-between rounded-xl border p-3 text-left transition"
+              :class="channel === 'WeChatNative' ? 'border-[#2BA245] bg-[#F2FAF4]' : 'border-[#E7DFD2] bg-[#FAF7F2]/60 hover:bg-[#FFFDF9]'"
+              @click="channel = 'WeChatNative'"
+            >
+              <div class="flex items-center gap-2.5">
+                <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2D6659] text-xs font-bold text-white">扫</span>
+                <div>
+                  <div class="text-sm font-semibold text-[#26231E]">微信扫码支付（PC 推荐）</div>
+                  <div class="text-[11px] text-[#8C8378]">生成支付二维码，微信扫一扫秒级启封</div>
+                </div>
+              </div>
+              <span class="h-4 w-4 rounded-full border-4" :class="channel === 'WeChatNative' ? 'border-[#2BA245]' : 'border-[#D5CBBF]'" />
             </button>
 
             <button
@@ -160,8 +307,33 @@ async function copyOrderCredentials() {
             @click="handleSandboxPay"
           >
             <Lock class="h-4 w-4 text-[#D4AF37]" />
-            <span>{{ loading ? '正在启封长卷...' : `确认体验支付 ${formatYuan(amountCents)} 并启封` }}</span>
+            <span>
+              {{
+                loading
+                  ? '正在启封长卷...'
+                  : effectiveAmountCents === 0
+                    ? '使用 1 张合盘解锁券 · 0 元立即启封'
+                    : `确认体验支付 ${formatYuan(effectiveAmountCents)} 并启封`
+              }}
+            </span>
           </button>
+        </template>
+
+        <template v-else-if="step === 'qrcode'">
+          <div class="mt-5 flex flex-col items-center text-center">
+            <div class="inline-flex items-center gap-1.5 rounded-full bg-[#EEF6F3] px-3 py-1 text-xs font-semibold text-[#2D6659]">
+              <QrCode class="h-3.5 w-3.5" />
+              <span>请使用微信扫一扫完成支付</span>
+            </div>
+            <img
+              v-if="payQrDataUrl"
+              :src="payQrDataUrl"
+              alt="微信支付二维码"
+              class="mt-4 h-48 w-48 rounded-2xl border border-[#EAE2D6] p-2 shadow-xs"
+            />
+            <div class="mt-3 text-sm font-bold text-[#B23A43]">{{ formatYuan(effectiveAmountCents) }}</div>
+            <p class="mt-1 text-xs text-[#7A7166]">订单号：<span class="font-mono">{{ pendingOrderNo }}</span> · 正在自动同步付款状态...</p>
+          </div>
         </template>
 
         <template v-else>

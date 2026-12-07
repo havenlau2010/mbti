@@ -12,8 +12,12 @@ services:
       - TZ=Asia/Shanghai
       - ConnectionStrings__DefaultConnection=Data Source=/app/data/mindprism.db
       - Admin__AccessKey=mindprism-admin-2026
+      # 演示环境开启沙盒模拟支付；接入真实微信支付后请务必改为 false
+      - Payment__EnableSandbox=true
+      - Payment__Provider=Mock
       - Pricing__PersonalDeepReportCents=1990
       - Pricing__CoupleCompatibilityReportCents=990
+      - Pricing__PersonalPlusCoupleBundleCents=2490
     volumes:
       - ./data:/app/data
 

@@ -7,7 +7,8 @@ public record SubmitAssessmentRequest(
     string QuestionnaireCode,
     string? Nickname,
     string? InviteCode,
-    List<QuestionAnswerItem> Answers);
+    List<QuestionAnswerItem> Answers,
+    string? PairInitiatorShareCode = null);
 
 public record CreateCompatibilityInviteRequest(string InitiatorShareCode);
 
@@ -79,3 +80,19 @@ public record MyOrderItemDto(
     string RecoveryPin,
     DateTimeOffset CreatedAt,
     DateTimeOffset? PaidAt);
+
+public record AskAiFollowUpRequest(string Question);
+
+public record AiFollowUpItemDto(
+    Guid Id,
+    string Question,
+    string Answer,
+    bool IsFallback,
+    DateTimeOffset CreatedAt);
+
+public record AiFollowUpStatusResponse(
+    string CustomLetter,
+    bool LetterIsFallback,
+    int MaxQuestions,
+    int RemainingQuestions,
+    List<AiFollowUpItemDto> History);

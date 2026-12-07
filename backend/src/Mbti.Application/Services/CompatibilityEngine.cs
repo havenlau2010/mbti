@@ -60,6 +60,28 @@ public static class CompatibilityEngine
         var nameA = string.IsNullOrWhiteSpace(a.Nickname) ? tA : $"{a.Nickname}({tA})";
         var nameB = string.IsNullOrWhiteSpace(b.Nickname) ? tB : $"{b.Nickname}({tB})";
 
+        var stackA = scoresA.FunctionStack.Count >= 2 ? scoresA.FunctionStack : MbtiCatalog.GetProfile(tA).FunctionStack.ToList();
+        var stackB = scoresB.FunctionStack.Count >= 2 ? scoresB.FunctionStack : MbtiCatalog.GetProfile(tB).FunctionStack.ToList();
+        var domA = stackA[0];
+        var auxA = stackA[1];
+        var domB = stackB[0];
+        var auxB = stackB[1];
+
+        var varA = string.IsNullOrWhiteSpace(a.IdentityVariant) ? "A" : a.IdentityVariant;
+        var varB = string.IsNullOrWhiteSpace(b.IdentityVariant) ? "A" : b.IdentityVariant;
+        var emotionalDynamic = (varA, varB) switch
+        {
+            ("A", "A") => "【双 -A 稳健同盟】你们情绪底色都很笃定，遇事极少互相指责内耗，但要小心「各自太独立、不愿示弱求助」带来的疏离感。",
+            ("T", "T") => "【双 -T 敏感共振】你们拥有极高的共情细腻度，能一眼看穿对方的小情绪；但高压期也容易出现「焦虑相互放大」，需要一方先喊停。",
+            _ => "【A × T 互补锚点】一方情绪稳健（-A）能做关系里的压舱石，另一方敏锐细腻（-T）能感知关系温度；但吵架时 -A 切忌把 -T 的敏感当成「小题大做」。"
+        };
+
+        var jungianInteraction = domA == domB
+            ? $"你们的主导功能同为 {domA}，看待世界的第一反应惊人一致，沟通几乎零门槛；但也容易在共同盲点上同时踩坑。"
+            : domA[0] == domB[0]
+                ? $"你们的主导功能构成镜像互补（{domA} × {domB}）：在同一个领域一个向内深挖本质、一个向外拓展边界，是极佳的认知镜像。"
+                : $"当 {nameA} 动用主导功能 {domA}（辅助 {auxA}）与 {nameB} 的主导功能 {domB}（辅助 {auxB}）协作时，你们分别负责了信息洞察与现实判断的两个不同切面，天然不容易产生盲区。";
+
         var sparkPoints = new List<string>
         {
             sameN
@@ -82,14 +104,16 @@ public static class CompatibilityEngine
                 : $"你们最大的沟通翻译成本来自 {tA[1]} 与 {tB[1]} 的差异：S 型倾听时关注「具体发生了什么、怎么做」，而 N 型表达时往往在说「这背后的象征和未来趋势」。聊天时多问一句「你是想聊具体方案，还是在探讨可能性？」，能立刻消除 70% 的误解。",
             sameF
                 ? $"同为 {tA[2]} 型让你们在冲突时更容易共情对方的判断基准，但也要小心不要因为太顺着同一套逻辑而忽略另一半视角。"
-                : $"当一方（T 型）下意识给出分析建议、另一方（F 型）其实只想得到情绪安抚时，T 型请记住：先用 1 分钟共情，再花 5 分钟解决；F 型请记住：对方直接给方案，往往就是他最笨拙但最真诚的爱。"
+                : $"当一方（T 型）下意识给出分析建议、另一方（F 型）其实只想得到情绪安抚时，T 型请记住：先用 1 分钟共情，再花 5 分钟解决；F 型请记住：对方直接给方案，往往就是他最笨拙但最真诚的爱。",
+            $"【荣格八维认知碰撞】{jungianInteraction}"
         };
 
         var conflictTriggers = new List<string>
         {
             !sameJ ? "J 型嫌弃 P 型拖延改计划，P 型觉得 J 型控制欲太强、不够松弛。" : "双方都很坚持自己的节奏或标准，一旦观点相左容易陷入硬碰硬。",
             !sameF ? "一方觉得「你太冷血不顾我感受」，另一方觉得「你怎么不讲逻辑只闹情绪」。" : "共情太深时容易一起陷入情绪共振，理性过强时又容易把关系谈成商务合作。",
-            !sameE ? "E 型渴望高频分享实时沟通，I 型在高压下需要断联静默充电，容易被误判为冷暴力。" : "同为 I 型容易陷入「各自等对方先开口」的沉默期；同为 E 型则可能抢话叠 Buff。"
+            !sameE ? "E 型渴望高频分享实时沟通，I 型在高压下需要断联静默充电，容易被误判为冷暴力。" : "同为 I 型容易陷入「各自等对方先开口」的沉默期；同为 E 型则可能抢话叠 Buff。",
+            $"{(varA == "T" && varB == "T" ? "双方同为 -T 敏感亚型，疲惫时容易把一句无心之言脑补成负面否定，引发连环情绪防御。" : "一方 -A 习惯快速翻篇，另一方若仍在消化情绪，容易产生「你根本不在乎我感受」的错位。")}"
         };
 
         var coolDownScripts = new List<string>
@@ -102,6 +126,7 @@ public static class CompatibilityEngine
         var conflictParagraphs = new List<string>
         {
             $"在所有潜在分歧中，你们最需要警惕的是「{frictionAxis}」。心理学上，大部分亲密关系内耗并不是因为不爱，而是双方都在用「自己最安全的方式」防御不安。",
+            emotionalDynamic,
             $"给 {nameA} 的提醒：当你感到不适时，尽量用「我感到……」代替「你总是……」；给 {nameB} 的提醒：看到对方情绪波动时，先稳住身体姿态和语气，安全感比输赢重要得多。"
         };
 

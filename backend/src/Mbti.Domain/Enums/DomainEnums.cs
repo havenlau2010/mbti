@@ -3,7 +3,8 @@ namespace Mbti.Domain.Enums;
 public enum ProductType
 {
     PersonalDeepReport = 1,
-    CoupleCompatibilityReport = 2
+    CoupleCompatibilityReport = 2,
+    PersonalPlusCoupleBundle = 3
 }
 
 public enum OrderStatus

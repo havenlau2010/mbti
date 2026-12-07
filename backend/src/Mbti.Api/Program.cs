@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Mbti.Application.Services;
 using Mbti.Domain.Interfaces;
+using Mbti.Infrastructure.Ai;
 using Mbti.Infrastructure.Payments;
 using Mbti.Infrastructure.Persistence;
 using Mbti.Infrastructure.Seeding;
@@ -23,9 +24,20 @@ var connString = rawConn.Contains("mbti.db", StringComparison.OrdinalIgnoreCase)
 builder.Services.AddDbContext<MbtiDbContext>(options =>
     options.UseSqlite(connString));
 
+builder.Services.AddHttpClient();
 builder.Services.AddSingleton<PsychometricScoringService>();
 builder.Services.AddSingleton<IReportGenerator, TemplateReportGenerator>();
-builder.Services.AddScoped<IPaymentGateway, MockPaymentGateway>();
+builder.Services.AddScoped<IAiInsightService, OpenAiCompatibleInsightService>();
+
+var paymentProvider = builder.Configuration["Payment:Provider"] ?? "Mock";
+if (string.Equals(paymentProvider, "WeChatV3", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<IPaymentGateway, WeChatPayV3Gateway>();
+}
+else
+{
+    builder.Services.AddScoped<IPaymentGateway, MockPaymentGateway>();
+}
 
 builder.Services.AddCors(options =>
 {
@@ -47,6 +59,19 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<MbtiDbContext>();
     await db.Database.EnsureCreatedAsync();
+    await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;");
+    await db.Database.ExecuteSqlRawAsync("""
+        CREATE TABLE IF NOT EXISTS AiFollowUps (
+            Id TEXT NOT NULL CONSTRAINT PK_AiFollowUps PRIMARY KEY,
+            ShareCode TEXT NOT NULL,
+            VisitorToken TEXT NOT NULL,
+            Question TEXT NOT NULL,
+            Answer TEXT NOT NULL,
+            IsFallback INTEGER NOT NULL,
+            CreatedAt TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS IX_AiFollowUps_ShareCode_VisitorToken ON AiFollowUps (ShareCode, VisitorToken);
+        """);
     await QuestionnaireSeeder.SeedAsync(db);
 }
 

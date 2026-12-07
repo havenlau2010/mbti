@@ -19,61 +19,27 @@ public class AdminController(MbtiDbContext db, IConfiguration configuration) : C
             return Unauthorized(new { message = "管理密钥无效或未提供" });
         }
 
-        var sessions = await db.TestSessions
-            .AsNoTracking()
-            .Select(s => new
-            {
-                s.ShareCode,
-                s.Nickname,
-                s.QuestionnaireCode,
-                s.ResultType,
-                s.IdentityVariant,
-                s.CreatedAt
-            })
-            .ToListAsync(cancellationToken);
+        var todayUtcStart = new DateTimeOffset(DateTimeOffset.Now.Date, DateTimeOffset.Now.Offset).ToUniversalTime();
 
-        var compatibilities = await db.CompatibilityRecords
-            .AsNoTracking()
-            .Select(c => new
-            {
-                c.PartnerSessionId
-            })
-            .ToListAsync(cancellationToken);
+        var totalAssessments = await db.TestSessions.AsNoTracking().CountAsync(cancellationToken);
+        var todayAssessments = await db.TestSessions.AsNoTracking()
+            .CountAsync(s => s.CreatedAt >= todayUtcStart, cancellationToken);
 
-        var orders = await db.Orders
-            .AsNoTracking()
-            .Select(o => new
-            {
-                o.OrderNo,
-                o.ProductType,
-                o.TargetId,
-                o.AmountCents,
-                o.Status,
-                o.PayChannel,
-                o.CreatedAt,
-                o.PaidAt
-            })
-            .ToListAsync(cancellationToken);
+        var totalCompatibilities = await db.CompatibilityRecords.AsNoTracking().CountAsync(cancellationToken);
+        var completedCompatibilities = await db.CompatibilityRecords.AsNoTracking()
+            .CountAsync(c => c.PartnerSessionId != null, cancellationToken);
 
-        var questionnaires = await db.Questionnaires
-            .AsNoTracking()
-            .Select(q => new { q.Code, q.Title })
-            .ToListAsync(cancellationToken);
+        var totalOrders = await db.Orders.AsNoTracking().CountAsync(cancellationToken);
+        var paidOrders = await db.Orders.AsNoTracking()
+            .CountAsync(o => o.Status == OrderStatus.Paid, cancellationToken);
+        var totalRevenueCents = await db.Orders.AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Paid)
+            .SumAsync(o => (int?)o.AmountCents, cancellationToken) ?? 0;
 
-        var todayLocal = DateTimeOffset.Now.Date;
-        var totalAssessments = sessions.Count;
-        var todayAssessments = sessions.Count(s => s.CreatedAt.ToLocalTime().Date == todayLocal);
-
-        var totalCompatibilities = compatibilities.Count;
-        var completedCompatibilities = compatibilities.Count(c => c.PartnerSessionId != null);
-
-        var totalOrders = orders.Count;
-        var paidOrdersList = orders.Where(o => o.Status == OrderStatus.Paid).ToList();
-        var paidOrders = paidOrdersList.Count;
-        var totalRevenueCents = paidOrdersList.Sum(o => o.AmountCents);
-
-        var paidPersonalCount = paidOrdersList.Count(o => o.ProductType == ProductType.PersonalDeepReport);
-        var paidCompatCount = paidOrdersList.Count(o => o.ProductType == ProductType.CoupleCompatibilityReport);
+        var paidPersonalCount = await db.Orders.AsNoTracking()
+            .CountAsync(o => o.Status == OrderStatus.Paid && o.ProductType == ProductType.PersonalDeepReport, cancellationToken);
+        var paidCompatCount = await db.Orders.AsNoTracking()
+            .CountAsync(o => o.Status == OrderStatus.Paid && o.ProductType == ProductType.CoupleCompatibilityReport, cancellationToken);
 
         var personalConversionRate = totalAssessments == 0
             ? 0.0
@@ -83,20 +49,28 @@ public class AdminController(MbtiDbContext db, IConfiguration configuration) : C
             ? 0.0
             : Math.Round((double)paidCompatCount / completedCompatibilities * 100.0, 1);
 
-        var typeDistribution = sessions
+        var rawTypeCounts = await db.TestSessions.AsNoTracking()
             .GroupBy(s => s.ResultType)
-            .Select(g => new
-            {
-                typeCode = g.Key,
-                count = g.Count(),
-                percentage = totalAssessments == 0 ? 0.0 : Math.Round((double)g.Count() / totalAssessments * 100.0, 1)
-            })
-            .OrderByDescending(x => x.count)
-            .ToList();
+            .Select(g => new { TypeCode = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .ToListAsync(cancellationToken);
 
-        var qCountMap = sessions
+        var typeDistribution = rawTypeCounts.Select(x => new
+        {
+            typeCode = x.TypeCode,
+            count = x.Count,
+            percentage = totalAssessments == 0 ? 0.0 : Math.Round((double)x.Count / totalAssessments * 100.0, 1)
+        }).ToList();
+
+        var questionnaires = await db.Questionnaires.AsNoTracking()
+            .Select(q => new { q.Code, q.Title })
+            .ToListAsync(cancellationToken);
+
+        var qCountList = await db.TestSessions.AsNoTracking()
             .GroupBy(s => s.QuestionnaireCode)
-            .ToDictionary(g => g.Key, g => g.Count());
+            .Select(g => new { Code = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        var qCountMap = qCountList.ToDictionary(x => x.Code, x => x.Count);
 
         var questionnaireStats = questionnaires.Select(q => new
         {
@@ -105,7 +79,7 @@ public class AdminController(MbtiDbContext db, IConfiguration configuration) : C
             count = qCountMap.GetValueOrDefault(q.Code, 0)
         }).ToList();
 
-        var recentOrders = orders
+        var recentOrders = await db.Orders.AsNoTracking()
             .OrderByDescending(o => o.CreatedAt)
             .Take(20)
             .Select(o => new
@@ -119,20 +93,30 @@ public class AdminController(MbtiDbContext db, IConfiguration configuration) : C
                 createdAt = o.CreatedAt,
                 paidAt = o.PaidAt
             })
-            .ToList();
+            .ToListAsync(cancellationToken);
 
-        var recentAssessments = sessions
+        var recentSessionsRaw = await db.TestSessions.AsNoTracking()
             .OrderByDescending(s => s.CreatedAt)
             .Take(15)
             .Select(s => new
             {
-                shareCode = s.ShareCode,
-                nickname = s.Nickname,
-                questionnaireCode = s.QuestionnaireCode,
-                fullTypeCode = $"{s.ResultType}-{s.IdentityVariant}",
-                createdAt = s.CreatedAt
+                s.ShareCode,
+                s.Nickname,
+                s.QuestionnaireCode,
+                s.ResultType,
+                s.IdentityVariant,
+                s.CreatedAt
             })
-            .ToList();
+            .ToListAsync(cancellationToken);
+
+        var recentAssessments = recentSessionsRaw.Select(s => new
+        {
+            shareCode = s.ShareCode,
+            nickname = s.Nickname,
+            questionnaireCode = s.QuestionnaireCode,
+            fullTypeCode = $"{s.ResultType}-{s.IdentityVariant}",
+            createdAt = s.CreatedAt
+        }).ToList();
 
         return Ok(new
         {

@@ -47,6 +47,7 @@ npm run dev
 
 ## 商业化与后续扩展说明
 
-- **默认定价配置**：位于 `backend/src/Mbti.Api/appsettings.json` 的 `Pricing` 节点（个人深度报告 `1990` 分 = ¥19.9，双人合盘报告 `990` 分 = ¥9.9）。
-- **接入真实微信支付**：实现 `Mbti.Domain.Interfaces.IPaymentGateway` 替换 `MockPaymentGateway`，并在 `OrdersController` 增加微信支付 V3 异步回调验签接口即可。
+- **默认定价配置**：位于 `backend/src/Mbti.Api/appsettings.json` 的 `Pricing` 节点（个人深度报告 `1990` 分 = ¥19.9，双人合盘报告 `990` 分 = ¥9.9，个人+2张合盘券组合包 `2490` 分 = ¥24.9）。
+- **接入真实微信支付 V3**：已在 `Mbti.Infrastructure.Payments.WeChatPayV3Gateway` 实现 Native 扫码 / H5 下单与 AES-GCM 异步回调解密验签；上线时将 `Payment:Provider` 设为 `WeChatV3`、`Payment:EnableSandbox` 设为 `false`，并注入 `Payment:WeChatV3` 商户参数即可。
+- **AI 定制洞察信与 3 次场景追问**：已内置 `OpenAiCompatibleInsightService`，配置 `Ai:BaseUrl` / `Ai:ApiKey` / `Ai:Model` 即可启用大模型实时生成；未配置 Key 时自动降级为本地心理学规则参谋，保证零报错运行。
 - **后期接入微信小程序**：后端 `Mbti.Api` 可直接复用，新增小程序端登录接口将 `OpenId` 映射为当前的 `VisitorToken` 即可无缝打通数据。

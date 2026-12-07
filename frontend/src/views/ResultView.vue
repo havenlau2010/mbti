@@ -10,9 +10,11 @@ import {
   Copy,
   Briefcase,
   Heart,
-  Compass
+  Compass,
+  MessageSquareHeart,
+  Send
 } from 'lucide-vue-next'
-import { api, type PersonalReportPreview } from '../api/client'
+import { api, type AiFollowUpStatus, type PersonalReportPreview } from '../api/client'
 import { formatYuan, getGroupTheme, getTypeAvatarUrl } from '../utils/theme'
 import JungianRadarChart from '../components/JungianRadarChart.vue'
 import SharePosterModal from '../components/SharePosterModal.vue'
@@ -28,19 +30,66 @@ const errorMsg = ref('')
 
 const posterOpen = ref(false)
 const checkoutOpen = ref(false)
-const inviteCode = ref<string | null>(null)
 const inviteCopied = ref(false)
 const partnerCodeInput = ref('')
 const pairError = ref('')
 const pairing = ref(false)
 
+const aiStatus = ref<AiFollowUpStatus | null>(null)
+const aiLoading = ref(false)
+const aiQuestion = ref('')
+const aiAsking = ref(false)
+const aiError = ref('')
+
+const quickAiPrompts = [
+  '面对强势领导或难缠同事，我该如何高效沟通不内耗？',
+  '深夜容易反复复盘焦虑时，有什么适合我的快速止损方法？',
+  '在亲密关系里，我最容易因为什么产生误解，怎么表达更好？'
+]
+
 const theme = computed(() => getGroupTheme(report.value?.profile.group))
+
+async function loadAiFollowUps() {
+  if (!report.value?.isUnlocked) return
+  aiLoading.value = true
+  aiError.value = ''
+  try {
+    aiStatus.value = await api.getAiFollowUps(report.value.shareCode)
+  } catch (err) {
+    aiError.value = err instanceof Error ? err.message : '加载定制洞察失败'
+  } finally {
+    aiLoading.value = false
+  }
+}
+
+async function handleAskAi(preset?: string) {
+  if (!report.value || aiAsking.value) return
+  const q = (preset ?? aiQuestion.value).trim()
+  if (!q) return
+  aiAsking.value = true
+  aiError.value = ''
+  try {
+    const res = await api.askAiFollowUp(report.value.shareCode, q)
+    if (aiStatus.value) {
+      aiStatus.value.history.push(res.item)
+      aiStatus.value.remainingQuestions = res.remainingQuestions
+    }
+    if (!preset) aiQuestion.value = ''
+  } catch (err) {
+    aiError.value = err instanceof Error ? err.message : '提问失败，请稍后重试'
+  } finally {
+    aiAsking.value = false
+  }
+}
 
 async function fetchReport() {
   loading.value = true
   errorMsg.value = ''
   try {
     report.value = await api.getAssessment(shareCode.value)
+    if (report.value?.isUnlocked) {
+      await loadAiFollowUps()
+    }
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : '加载报告失败'
   } finally {
@@ -50,26 +99,14 @@ async function fetchReport() {
 
 onMounted(fetchReport)
 
-async function openPosterWithInvite() {
-  if (!inviteCode.value && report.value) {
-    try {
-      const res = await api.createCompatibilityInvite(report.value.shareCode)
-      inviteCode.value = res.inviteCode
-    } catch {
-      // 回退展示个人结果二维码
-    }
-  }
+function openPosterWithInvite() {
   posterOpen.value = true
 }
 
 async function createAndCopyInvite() {
   if (!report.value) return
   try {
-    if (!inviteCode.value) {
-      const res = await api.createCompatibilityInvite(report.value.shareCode)
-      inviteCode.value = res.inviteCode
-    }
-    const url = `${window.location.origin}/compatibility/${inviteCode.value}`
+    const url = `${window.location.origin}/pair/${report.value.shareCode}`
     await navigator.clipboard.writeText(
       `邀你共启「心镜 · 双人合盘」，看看我们的性格默契指数：${url}`
     )
@@ -227,6 +264,19 @@ async function handlePairPartner() {
             :functions="report.scores.jungianFunctions"
             :accent-hex="theme.accentHex"
           />
+          <div
+            v-if="report.questionnaireCode === 'quick_28'"
+            class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAE0CE] bg-[#FAF6ED] px-3 py-2 text-[11px] text-[#7A5B21]"
+          >
+            <span>当前为四维原型理论功能栈推演，未独立测量阴影功能</span>
+            <button
+              type="button"
+              class="font-semibold text-[#B23A43] underline underline-offset-2 hover:text-[#8E2B33]"
+              @click="router.push('/quiz/pro_72')"
+            >
+              免费测 72 问荣格专业版 →
+            </button>
+          </div>
         </div>
       </section>
 
@@ -310,7 +360,7 @@ async function handlePairPartner() {
               心镜深度长卷 · 待启封
             </span>
             <h2 class="font-serif-cn mt-2 text-lg font-bold tracking-wide text-[#26231E] sm:text-xl">
-              {{ report.profile.fullTypeCode }} 个人荣格八维精解长卷（约 3,160 字）
+              {{ report.profile.fullTypeCode }} 个人荣格八维精解长卷（约 3,650 字）
             </h2>
           </div>
           <div class="text-right">
@@ -339,7 +389,7 @@ async function handlePairPartner() {
           @click="checkoutOpen = true"
         >
           <Lock class="h-4 w-4 text-[#D4AF37]" />
-          <span>启封完整深度长卷（{{ formatYuan(report.unlockPriceCents) }} 一次买断 · 永久可阅）</span>
+          <span>启封完整深度长卷（{{ formatYuan(report.unlockPriceCents) }} 起 · 可选 ¥24.9 赠 2 次合盘券）</span>
         </button>
       </section>
 
@@ -385,6 +435,86 @@ async function handlePairPartner() {
             </ul>
           </div>
         </article>
+
+        <!-- 心镜 AI 参谋：专属洞察信与 3 次场景追问 -->
+        <section class="gold-card rounded-3xl p-6 sm:p-7">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <MessageSquareHeart class="h-5 w-5 text-[#B23A43]" />
+              <h3 class="font-serif-cn text-base font-bold tracking-wide text-[#26231E]">
+                心镜参谋 · 致你的定制洞察信与场景追问
+              </h3>
+            </div>
+            <span
+              v-if="aiStatus"
+              class="rounded-full border border-[#DFC9A3] bg-[#FFFDF9] px-3 py-0.5 text-[11px] font-semibold text-[#8C6223]"
+            >
+              剩余 {{ aiStatus.remainingQuestions }} / {{ aiStatus.maxQuestions }} 次专属追问
+            </span>
+          </div>
+
+          <div v-if="aiLoading" class="mt-4 h-28 animate-pulse rounded-2xl bg-[#EFE9DE]" />
+
+          <template v-else-if="aiStatus">
+            <div class="mt-4 whitespace-pre-line rounded-2xl border border-[#EAE0CE] bg-[#FFFDF9]/90 p-5 text-sm leading-loose text-[#3D3730]">
+              {{ aiStatus.customLetter }}
+            </div>
+
+            <!-- 追问历史 -->
+            <div v-if="aiStatus.history.length > 0" class="mt-5 space-y-3">
+              <div
+                v-for="item in aiStatus.history"
+                :key="item.id"
+                class="rounded-2xl border border-[#E7DFD2] bg-[#FFFDF9] p-4"
+              >
+                <div class="text-xs font-bold text-[#B23A43]">问：{{ item.question }}</div>
+                <div class="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#3D3730]">{{ item.answer }}</div>
+              </div>
+            </div>
+
+            <!-- 提问区 -->
+            <div v-if="aiStatus.remainingQuestions > 0" class="mt-5 border-t border-[#E6DAC5] pt-4">
+              <div class="text-xs font-medium text-[#6E665C]">点击快捷问题或输入你的真实困惑（还剩 {{ aiStatus.remainingQuestions }} 次）：</div>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button
+                  v-for="(qp, idx) in quickAiPrompts"
+                  :key="idx"
+                  type="button"
+                  :disabled="aiAsking"
+                  class="rounded-full border border-[#DFD2BC] bg-[#FFFDF9] px-3 py-1.5 text-[11px] text-[#4A433B] transition hover:border-[#B23A43] hover:text-[#B23A43] disabled:opacity-50"
+                  @click="handleAskAi(qp)"
+                >
+                  {{ qp }}
+                </button>
+              </div>
+
+              <div class="mt-3 flex gap-2">
+                <input
+                  v-model="aiQuestion"
+                  type="text"
+                  maxlength="200"
+                  placeholder="例如：我是 INFP-T，怎么和 ESTJ 男友聊未来规划？"
+                  class="flex-1 rounded-xl border border-[#DFD2BC] bg-[#FFFDF9] px-3.5 py-2.5 text-xs text-[#26231E] outline-none focus:border-[#B23A43]"
+                  @keyup.enter="handleAskAi()"
+                />
+                <button
+                  type="button"
+                  :disabled="aiAsking || !aiQuestion.trim()"
+                  class="inline-flex items-center gap-1.5 rounded-xl bg-[#26231E] px-4 py-2.5 text-xs font-semibold text-[#F7E7CE] transition hover:bg-[#3A352E] disabled:opacity-50"
+                  @click="handleAskAi()"
+                >
+                  <Send class="h-3.5 w-3.5" />
+                  <span>{{ aiAsking ? '推演中...' : '提问' }}</span>
+                </button>
+              </div>
+            </div>
+            <p v-else class="mt-4 text-center text-xs text-[#8C8378]">
+              本卷宗附赠的 {{ aiStatus.maxQuestions }} 次专属场景追问已全部使用完毕。
+            </p>
+          </template>
+
+          <p v-if="aiError" class="mt-2 text-xs text-[#B23A43]">{{ aiError }}</p>
+        </section>
       </section>
     </template>
 
@@ -392,7 +522,6 @@ async function handlePairPartner() {
       v-if="report"
       :open="posterOpen"
       :report="report"
-      :invite-code="inviteCode"
       @close="posterOpen = false"
     />
 

@@ -44,8 +44,11 @@ public class AssessmentsController(
     MbtiDbContext db,
     PsychometricScoringService scoringService,
     IReportGenerator reportGenerator,
+    IAiInsightService aiInsightService,
     IConfiguration configuration) : ControllerBase
 {
+    private const string PersonalLetterMarker = "__PERSONAL_LETTER__";
+    private const int MaxAiFollowUps = 3;
     private int PersonalPriceCents => configuration.GetValue("Pricing:PersonalDeepReportCents", 1990);
 
     [HttpPost]
@@ -88,7 +91,33 @@ public class AssessmentsController(
         await db.SaveChangesAsync(cancellationToken);
 
         string? completedInviteCode = null;
-        if (!string.IsNullOrWhiteSpace(request.InviteCode))
+        if (!string.IsNullOrWhiteSpace(request.PairInitiatorShareCode))
+        {
+            var initiatorCode = request.PairInitiatorShareCode.Trim().ToUpperInvariant();
+            var initiator = await db.TestSessions.FirstOrDefaultAsync(s => s.ShareCode == initiatorCode, cancellationToken);
+            if (initiator is not null && initiator.Id != session.Id)
+            {
+                var initScores = JsonSerializer.Deserialize<AssessmentScores>(initiator.ScoresJson) ?? new AssessmentScores();
+                var analysis = CompatibilityEngine.Analyze(initiator, session, initScores, scores);
+
+                var compatRecord = new CompatibilityRecord
+                {
+                    InviteCode = ApiHelpers.GenerateCode(8),
+                    InitiatorSessionId = initiator.Id,
+                    PartnerSessionId = session.Id,
+                    OverallScore = analysis.Score,
+                    RelationArchetype = analysis.Archetype,
+                    SummaryJson = JsonSerializer.Serialize(new { analysis.FreeSummary, analysis.SparkPoints }),
+                    CreatedAt = DateTimeOffset.UtcNow,
+                    CompletedAt = DateTimeOffset.UtcNow
+                };
+
+                db.CompatibilityRecords.Add(compatRecord);
+                await db.SaveChangesAsync(cancellationToken);
+                completedInviteCode = compatRecord.InviteCode;
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(request.InviteCode))
         {
             var invite = await db.CompatibilityRecords
                 .Include(c => c.InitiatorSession)
@@ -135,11 +164,13 @@ public class AssessmentsController(
 
         var scores = JsonSerializer.Deserialize<AssessmentScores>(session.ScoresJson) ?? new AssessmentScores();
         var preview = reportGenerator.BuildPersonalPreview(session, scores, PersonalPriceCents);
+        var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
 
         var isPaid = await db.Orders.AsNoTracking().AnyAsync(
-            o => o.ProductType == ProductType.PersonalDeepReport &&
+            o => (o.ProductType == ProductType.PersonalDeepReport || o.ProductType == ProductType.PersonalPlusCoupleBundle) &&
                  o.TargetId == session.ShareCode &&
-                 o.Status == OrderStatus.Paid,
+                 o.Status == OrderStatus.Paid &&
+                 o.VisitorToken == visitorToken,
             cancellationToken);
 
         if (isPaid)
@@ -157,7 +188,9 @@ public class AssessmentsController(
         var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
 
         var paidPersonalTargets = await db.Orders.AsNoTracking()
-            .Where(o => o.ProductType == ProductType.PersonalDeepReport && o.Status == OrderStatus.Paid)
+            .Where(o => (o.ProductType == ProductType.PersonalDeepReport || o.ProductType == ProductType.PersonalPlusCoupleBundle) &&
+                        o.Status == OrderStatus.Paid &&
+                        o.VisitorToken == visitorToken)
             .Select(o => o.TargetId)
             .ToListAsync(cancellationToken);
 
@@ -225,4 +258,139 @@ public class AssessmentsController(
 
         return Ok(new MyRecordsResponse(assessmentItems, compatItems, orders));
     }
+
+    [HttpGet("{shareCode}/ai-followups")]
+    public async Task<ActionResult<AiFollowUpStatusResponse>> GetAiFollowUps(
+        string shareCode,
+        CancellationToken cancellationToken)
+    {
+        var code = shareCode.Trim().ToUpperInvariant();
+        var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
+
+        var session = await db.TestSessions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.ShareCode == code, cancellationToken);
+
+        if (session is null)
+        {
+            return NotFound(new { message = "未找到该测评记录" });
+        }
+
+        var isPaid = await IsPersonalReportUnlockedAsync(code, visitorToken, cancellationToken);
+        if (!isPaid)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "请先启封个人深度长卷后再查看定制洞察信与追问" });
+        }
+
+        var records = await db.AiFollowUps
+            .Where(x => x.ShareCode == code && x.VisitorToken == visitorToken)
+            .OrderBy(x => x.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        var letterRecord = records.FirstOrDefault(x => x.Question == PersonalLetterMarker);
+        if (letterRecord is null)
+        {
+            var scores = JsonSerializer.Deserialize<AssessmentScores>(session.ScoresJson) ?? new AssessmentScores();
+            var generated = await aiInsightService.GeneratePersonalLetterAsync(session, scores, cancellationToken);
+
+            letterRecord = new AiFollowUp
+            {
+                ShareCode = code,
+                VisitorToken = visitorToken,
+                Question = PersonalLetterMarker,
+                Answer = generated.Content,
+                IsFallback = generated.IsFallback,
+                CreatedAt = DateTimeOffset.UtcNow
+            };
+            db.AiFollowUps.Add(letterRecord);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        var history = records
+            .Where(x => x.Question != PersonalLetterMarker)
+            .Select(x => new AiFollowUpItemDto(x.Id, x.Question, x.Answer, x.IsFallback, x.CreatedAt))
+            .ToList();
+
+        return Ok(new AiFollowUpStatusResponse(
+            letterRecord.Answer,
+            letterRecord.IsFallback,
+            MaxAiFollowUps,
+            Math.Max(0, MaxAiFollowUps - history.Count),
+            history));
+    }
+
+    [HttpPost("{shareCode}/ai-followups")]
+    public async Task<ActionResult<object>> AskAiFollowUp(
+        string shareCode,
+        [FromBody] AskAiFollowUpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var code = shareCode.Trim().ToUpperInvariant();
+        var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
+        var question = request.Question?.Trim() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(question))
+        {
+            return BadRequest(new { message = "请输入你想咨询的具体问题" });
+        }
+
+        if (question.Length > 200)
+        {
+            return BadRequest(new { message = "问题字数请控制在 200 字以内" });
+        }
+
+        var session = await db.TestSessions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.ShareCode == code, cancellationToken);
+
+        if (session is null)
+        {
+            return NotFound(new { message = "未找到该测评记录" });
+        }
+
+        var isPaid = await IsPersonalReportUnlockedAsync(code, visitorToken, cancellationToken);
+        if (!isPaid)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "请先启封个人深度长卷后再使用 AI 参谋追问" });
+        }
+
+        var usedCount = await db.AiFollowUps.CountAsync(
+            x => x.ShareCode == code && x.VisitorToken == visitorToken && x.Question != PersonalLetterMarker,
+            cancellationToken);
+
+        if (usedCount >= MaxAiFollowUps)
+        {
+            return BadRequest(new { message = $"本卷宗免费赠送的 {MaxAiFollowUps} 次参谋追问已全部使用" });
+        }
+
+        var scores = JsonSerializer.Deserialize<AssessmentScores>(session.ScoresJson) ?? new AssessmentScores();
+        var reply = await aiInsightService.AnswerFollowUpAsync(session, scores, question, cancellationToken);
+
+        var item = new AiFollowUp
+        {
+            ShareCode = code,
+            VisitorToken = visitorToken,
+            Question = question,
+            Answer = reply.Content,
+            IsFallback = reply.IsFallback,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        db.AiFollowUps.Add(item);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new
+        {
+            item = new AiFollowUpItemDto(item.Id, item.Question, item.Answer, item.IsFallback, item.CreatedAt),
+            remainingQuestions = Math.Max(0, MaxAiFollowUps - (usedCount + 1))
+        });
+    }
+
+    private Task<bool> IsPersonalReportUnlockedAsync(string shareCode, string visitorToken, CancellationToken cancellationToken)
+        => db.Orders.AsNoTracking().AnyAsync(
+            o => (o.ProductType == ProductType.PersonalDeepReport || o.ProductType == ProductType.PersonalPlusCoupleBundle) &&
+                 o.TargetId == shareCode &&
+                 o.Status == OrderStatus.Paid &&
+                 o.VisitorToken == visitorToken,
+            cancellationToken);
 }

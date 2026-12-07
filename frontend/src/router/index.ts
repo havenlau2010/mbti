@@ -3,6 +3,7 @@ import HomeView from '../views/HomeView.vue'
 import QuizView from '../views/QuizView.vue'
 import ResultView from '../views/ResultView.vue'
 import CompatibilityView from '../views/CompatibilityView.vue'
+import PairInviteView from '../views/PairInviteView.vue'
 import MyRecordsView from '../views/MyRecordsView.vue'
 import TypesEncyclopediaView from '../views/TypesEncyclopediaView.vue'
 import TypeDetailView from '../views/TypeDetailView.vue'
@@ -16,6 +17,7 @@ const router = createRouter({
     { path: '/', name: 'home', component: HomeView },
     { path: '/quiz/:code', name: 'quiz', component: QuizView },
     { path: '/result/:shareCode', name: 'result', component: ResultView },
+    { path: '/pair/:shareCode', name: 'pair-invite', component: PairInviteView },
     { path: '/compatibility/:inviteCode', name: 'compatibility', component: CompatibilityView },
     { path: '/records', name: 'records', component: MyRecordsView },
     { path: '/types', name: 'types', component: TypesEncyclopediaView },

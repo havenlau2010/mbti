@@ -207,7 +207,15 @@ function handleLogout() {
             <tbody class="divide-y divide-[#EFE8DC]">
               <tr v-for="o in overview.recentOrders" :key="o.orderNo">
                 <td class="py-2.5 font-mono font-semibold text-[#26231E]">{{ o.orderNo }}</td>
-                <td class="py-2.5 text-[#59524A]">{{ o.productType === 'PersonalDeepReport' ? '个人深度长卷' : '双人合盘锦囊' }}</td>
+                <td class="py-2.5 text-[#59524A]">
+                  {{
+                    o.productType === 'PersonalPlusCoupleBundle'
+                      ? '个人+双人组合包'
+                      : o.productType === 'PersonalDeepReport'
+                        ? '个人深度长卷'
+                        : '双人合盘锦囊'
+                  }}
+                </td>
                 <td class="py-2.5 font-mono text-[#59524A]">{{ o.targetId }}</td>
                 <td class="py-2.5 font-bold text-[#26231E]">{{ formatYuan(o.amountCents) }}</td>
                 <td class="py-2.5">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { toPng } from 'html-to-image'
 import QRCode from 'qrcode'
 import { Download, X, HeartHandshake, Check } from 'lucide-vue-next'
@@ -17,9 +17,25 @@ const emit = defineEmits<{
 
 const posterRef = ref<HTMLElement | null>(null)
 const qrDataUrl = ref('')
+const renderedDataUrl = ref('')
 const exporting = ref(false)
 const downloaded = ref(false)
 const exportError = ref('')
+
+async function renderPosterImage() {
+  if (!posterRef.value) return
+  try {
+    await nextTick()
+    await new Promise((r) => setTimeout(r, 120))
+    if (!posterRef.value) return
+    renderedDataUrl.value = await toPng(posterRef.value, {
+      pixelRatio: 2.5,
+      cacheBust: true
+    })
+  } catch {
+    // 回退显示 DOM
+  }
+}
 
 watch(
   () => [props.open, props.data.inviteCode],
@@ -27,6 +43,7 @@ watch(
     if (!isOpen) return
     downloaded.value = false
     exportError.value = ''
+    renderedDataUrl.value = ''
     const targetUrl = `${window.location.origin}/compatibility/${props.data.inviteCode}`
     try {
       qrDataUrl.value = await QRCode.toDataURL(targetUrl, {
@@ -37,26 +54,32 @@ watch(
     } catch {
       qrDataUrl.value = ''
     }
+    await renderPosterImage()
   },
   { immediate: true }
 )
 
 async function handleDownload() {
-  if (!posterRef.value || exporting.value) return
+  if (exporting.value) return
   exporting.value = true
   exportError.value = ''
   try {
-    const dataUrl = await toPng(posterRef.value, {
-      pixelRatio: 2.5,
-      cacheBust: true
-    })
+    let dataUrl = renderedDataUrl.value
+    if (!dataUrl && posterRef.value) {
+      dataUrl = await toPng(posterRef.value, {
+        pixelRatio: 2.5,
+        cacheBust: true
+      })
+      renderedDataUrl.value = dataUrl
+    }
+    if (!dataUrl) throw new Error('empty')
     const link = document.createElement('a')
     link.download = `心镜良缘合盘签-${props.data.initiator.fullTypeCode}x${props.data.partner?.fullTypeCode || ''}.png`
     link.href = dataUrl
     link.click()
     downloaded.value = true
   } catch {
-    exportError.value = '生成图片失败，请直接截屏保存海报'
+    exportError.value = '直接下载受限，请长按上方签卡图片保存至相册'
   } finally {
     exporting.value = false
   }
@@ -85,10 +108,19 @@ async function handleDownload() {
           </button>
         </div>
 
+        <!-- 渲染完成的真实 PNG 签卡：微信/小红书内直接长按保存相册或转发 -->
+        <img
+          v-if="renderedDataUrl"
+          :src="renderedDataUrl"
+          alt="心镜良缘合盘签卡"
+          class="w-full max-w-[340px] rounded-[18px] shadow-xl"
+        />
+
         <!-- 3:4 国风姻缘绛红丝绸衬底 + 宣纸内框 -->
         <div
           ref="posterRef"
-          class="relative flex w-full max-w-[340px] flex-col p-3.5 shadow-xl"
+          :class="renderedDataUrl ? 'pointer-events-none fixed -left-[9999px] top-0 w-[340px]' : 'relative flex w-full max-w-[340px]'"
+          class="flex-col p-3.5 shadow-xl"
           style="background: linear-gradient(160deg, #6E2D38 0%, #8C3B47 50%, #4D273B 100%); aspect-ratio: 3 / 4; border-radius: 18px;"
         >
           <div class="relative flex flex-1 flex-col justify-between overflow-hidden rounded-xl border border-[#E8D5D7] bg-[#FFFDF9] p-4 text-[#26231E]">
@@ -163,6 +195,9 @@ async function handleDownload() {
           </div>
         </div>
 
+        <p v-if="renderedDataUrl" class="text-[11px] text-[#7A7166]">
+          📱 手机 / 微信端请<strong>长按上方签卡图片</strong>保存至相册或直接转发好友
+        </p>
         <p v-if="exportError" class="text-xs text-[#B23A43]">{{ exportError }}</p>
 
         <button

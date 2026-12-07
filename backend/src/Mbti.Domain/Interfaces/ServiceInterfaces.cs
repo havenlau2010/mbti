@@ -26,13 +26,42 @@ public interface IReportGenerator
 public class PaymentIntentResult
 {
     public string OrderNo { get; set; } = string.Empty;
+    public string Provider { get; set; } = "Mock";
     public PayChannel Channel { get; set; }
     public int AmountCents { get; set; }
     public string PayHint { get; set; } = string.Empty;
     public bool SupportsMockPay { get; set; } = true;
+    public string? CodeUrl { get; set; }
+    public string? H5Url { get; set; }
 }
+
+public record WeChatPayNotifyPayload(
+    string OutTradeNo,
+    string TransactionId,
+    string TradeState,
+    int TotalCents);
 
 public interface IPaymentGateway
 {
     Task<PaymentIntentResult> CreatePaymentIntentAsync(Order order, CancellationToken cancellationToken = default);
+    Task<WeChatPayNotifyPayload?> VerifyAndParseWeChatNotifyAsync(
+        string rawBody,
+        IDictionary<string, string> headers,
+        CancellationToken cancellationToken = default);
+}
+
+public record AiInsightReply(string Content, bool IsFallback, string ModelName);
+
+public interface IAiInsightService
+{
+    Task<AiInsightReply> GeneratePersonalLetterAsync(
+        TestSession session,
+        AssessmentScores scores,
+        CancellationToken cancellationToken = default);
+
+    Task<AiInsightReply> AnswerFollowUpAsync(
+        TestSession session,
+        AssessmentScores scores,
+        string question,
+        CancellationToken cancellationToken = default);
 }

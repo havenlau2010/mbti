@@ -179,7 +179,13 @@ async function handleRecover() {
             <div>
               <div class="font-mono font-bold text-[#26231E]">{{ o.orderNo }}</div>
               <div class="text-[#8C8378]">
-                {{ o.productType === 'PersonalDeepReport' ? '个人深度长卷' : '双人合盘锦囊' }} · 编号 {{ o.targetId }}
+                {{
+                  o.productType === 'PersonalPlusCoupleBundle'
+                    ? '个人+双人组合包'
+                    : o.productType === 'PersonalDeepReport'
+                      ? '个人深度长卷'
+                      : '双人合盘锦囊'
+                }} · 编号 {{ o.targetId }}
               </div>
             </div>
             <div class="text-right">

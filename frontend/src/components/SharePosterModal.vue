@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { toPng } from 'html-to-image'
 import QRCode from 'qrcode'
 import { Download, X, Sparkles, Check } from 'lucide-vue-next'
@@ -9,7 +9,6 @@ import { getGroupTheme, getTypeAvatarUrl } from '../utils/theme'
 const props = defineProps<{
   open: boolean
   report: PersonalReportPreview
-  inviteCode?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -18,22 +17,37 @@ const emit = defineEmits<{
 
 const posterRef = ref<HTMLElement | null>(null)
 const qrDataUrl = ref('')
+const renderedDataUrl = ref('')
 const exporting = ref(false)
 const downloaded = ref(false)
 const exportError = ref('')
 
 const theme = computed(() => getGroupTheme(props.report.profile.group))
 
+async function renderPosterImage() {
+  if (!posterRef.value) return
+  try {
+    await nextTick()
+    await new Promise((r) => setTimeout(r, 120))
+    if (!posterRef.value) return
+    renderedDataUrl.value = await toPng(posterRef.value, {
+      pixelRatio: 2.5,
+      cacheBust: true
+    })
+  } catch {
+    // 若自动渲染失败，回退显示 DOM 签卡并允许截屏保存
+  }
+}
+
 watch(
-  () => [props.open, props.report.shareCode, props.inviteCode],
+  () => [props.open, props.report.shareCode],
   async ([isOpen]) => {
     if (!isOpen) return
     downloaded.value = false
     exportError.value = ''
+    renderedDataUrl.value = ''
     const origin = window.location.origin
-    const targetUrl = props.inviteCode
-      ? `${origin}/compatibility/${props.inviteCode}`
-      : `${origin}/result/${props.report.shareCode}`
+    const targetUrl = `${origin}/pair/${props.report.shareCode}`
     try {
       qrDataUrl.value = await QRCode.toDataURL(targetUrl, {
         width: 160,
@@ -43,26 +57,32 @@ watch(
     } catch {
       qrDataUrl.value = ''
     }
+    await renderPosterImage()
   },
   { immediate: true }
 )
 
 async function handleDownload() {
-  if (!posterRef.value || exporting.value) return
+  if (exporting.value) return
   exporting.value = true
   exportError.value = ''
   try {
-    const dataUrl = await toPng(posterRef.value, {
-      pixelRatio: 2.5,
-      cacheBust: true
-    })
+    let dataUrl = renderedDataUrl.value
+    if (!dataUrl && posterRef.value) {
+      dataUrl = await toPng(posterRef.value, {
+        pixelRatio: 2.5,
+        cacheBust: true
+      })
+      renderedDataUrl.value = dataUrl
+    }
+    if (!dataUrl) throw new Error('empty')
     const link = document.createElement('a')
     link.download = `心镜人格签-${props.report.profile.fullTypeCode}-${props.report.shareCode}.png`
     link.href = dataUrl
     link.click()
     downloaded.value = true
   } catch {
-    exportError.value = '生成图片失败，请直接截屏保存签卡'
+    exportError.value = '直接下载受限，请长按上方签卡图片保存至相册'
   } finally {
     exporting.value = false
   }
@@ -91,10 +111,19 @@ async function handleDownload() {
           </button>
         </div>
 
-        <!-- 3:4 比例国风外衬丝绸 + 内嵌宣纸签卡 -->
+        <!-- 渲染完成的真实 PNG 签卡：微信/小红书内直接长按保存相册或转发 -->
+        <img
+          v-if="renderedDataUrl"
+          :src="renderedDataUrl"
+          alt="心镜国风人格签卡"
+          class="w-full max-w-[340px] rounded-[18px] shadow-xl"
+        />
+
+        <!-- 3:4 比例国风外衬丝绸 + 内嵌宣纸签卡（用于离屏渲染或回退展示） -->
         <div
           ref="posterRef"
-          class="relative flex w-full max-w-[340px] flex-col p-3.5 shadow-xl"
+          :class="renderedDataUrl ? 'pointer-events-none fixed -left-[9999px] top-0 w-[340px]' : 'relative flex w-full max-w-[340px]'"
+          class="flex-col p-3.5 shadow-xl"
           :style="{ background: theme.posterBg, aspectRatio: '3 / 4', borderRadius: '18px' }"
         >
           <!-- 内嵌宣纸画心 -->
@@ -175,7 +204,7 @@ async function handleDownload() {
             <div class="mt-3 flex items-center justify-between border-t border-[#EFE8DC] pt-2.5">
               <div class="pr-2">
                 <div class="font-serif-cn text-[11.5px] font-bold text-[#26231E]">
-                  {{ inviteCode ? '扫码与我共启「双人合盘」' : '扫码照见你的荣格八维' }}
+                  扫码与我共启「双人合盘」
                 </div>
                 <div class="mt-0.5 text-[10px] text-[#7A7166]">
                   心镜短码：<span class="font-mono font-bold" :style="{ color: theme.posterAccent }">{{ report.shareCode }}</span>
@@ -194,6 +223,9 @@ async function handleDownload() {
           </div>
         </div>
 
+        <p v-if="renderedDataUrl" class="text-[11px] text-[#7A7166]">
+          📱 手机 / 微信端请<strong>长按上方签卡图片</strong>保存至相册或直接转发好友
+        </p>
         <p v-if="exportError" class="text-xs text-[#B23A43]">{{ exportError }}</p>
 
         <button

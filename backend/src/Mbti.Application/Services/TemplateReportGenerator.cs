@@ -41,7 +41,7 @@ public class TemplateReportGenerator : IReportGenerator
                 {
                     Key = "subtype_at",
                     Title = $"深度亚型剖析：{fullCode} 的双重面具与压力反应",
-                    EstimatedWords = 680,
+                    EstimatedWords = 860,
                     Teaser = session.IdentityVariant == "A"
                         ? "同样是这个人格，你的果断（-A）特质让你避开了80%的同类内耗，但也隐藏了一个容易忽视的盲区..."
                         : "同样是这个人格，你的敏感（-T）特质放大了你的共情与追求极致，也解释了你深夜反复复盘的真正原因..."
@@ -49,24 +49,24 @@ public class TemplateReportGenerator : IReportGenerator
                 new ReportChapterPreview
                 {
                     Key = "jungian_stack",
-                    Title = $"荣格八维认知栈精解：{string.Join(" → ", scores.FunctionStack)} 实战密码",
-                    EstimatedWords = 920,
+                    Title = $"荣格八维认知栈与黑化预警：{string.Join(" → ", scores.FunctionStack)}",
+                    EstimatedWords = 1050,
                     Teaser = scores.AtypicalFunction is not null
                         ? $"你的阴影功能 {scores.AtypicalFunction} 意外高达同龄人前列，这让你呈现出非典型的高阶复合特征..."
-                        : $"你的主导功能 {scores.FunctionStack[0]} 与劣势功能 {scores.FunctionStack[3]} 正在暗中拉扯你的日常决策..."
+                        : $"你的主导功能 {scores.FunctionStack[0]} 与劣势功能 {scores.FunctionStack[3]} 正在暗中拉扯你的日常决策，甚至诱发高压黑化反应..."
                 },
                 new ReportChapterPreview
                 {
                     Key = "career_wealth",
-                    Title = "高契合赛道、职场避坑指南与天赋变现路径",
-                    EstimatedWords = 750,
-                    Teaser = $"为什么有些「{profile.RecommendedCareers.FirstOrDefault()}」做得风生水起，而有些同类型却每天消耗殆尽？关键在于..."
+                    Title = "天赋变现路径、职场上下级红黑榜与避坑指南",
+                    EstimatedWords = 920,
+                    Teaser = $"为什么有些「{profile.RecommendedCareers.FirstOrDefault()}」做得风生水起，而有些同类型却每天消耗殆尽？面对 NT/NF/SJ/SP 领导时..."
                 },
                 new ReportChapterPreview
                 {
                     Key = "intimacy_growth",
-                    Title = "亲密关系说明书、相处雷区与 30 天突破清单",
-                    EstimatedWords = 810,
+                    Title = "亲密关系说明书、依恋卡点与 30 天突破处方",
+                    EstimatedWords = 820,
                     Teaser = $"你最容易被 {string.Join(" / ", profile.IdealPartners)} 吸引，却也常常在关系推进到第三个月时卡在同一个死结..."
                 }
             ],
@@ -87,33 +87,38 @@ public class TemplateReportGenerator : IReportGenerator
         var atParagraphs = isAssertive
             ? new List<string>
             {
-                $"作为 {fullCode}，你的情绪稳定性（-A 维度）高于大多数同类。面对外界质疑或突发变动时，你很少陷入漫长的自我怀疑，而是倾向于迅速剥离情绪、寻找可控变量。",
-                "这种特质的红利在于抗压与恢复速度极快，但潜在风险是「过度自信带来的共情钝感」——有时你以为自己已经翻篇了，身边敏感的伙伴或伴侣其实还在消化那次摩擦。"
+                $"【情绪锚定与抗压底色】作为 {fullCode}，你的情绪稳定性（-A 维度）高于大多数同类。面对外界质疑、突发变动或阶段性挫败时，你很少陷入漫长的自我怀疑，而是倾向于迅速剥离情绪噪音、把注意力拉回「眼下有哪些可控变量」。这种内在秩序感让你在关键时刻极易成为周围人的定海神针。",
+                $"【高光状态 vs 隐性盲区】-A 亚型的红利在于心理恢复速度极快，很少因为别人的三言两语打乱节奏；但它的潜在风险是「过度自信带来的共情钝感」与「问题未彻底消化就强行翻篇」。有时你以为一次冲突已经结束，身边偏敏感（-T）的伴侣或同事其实还在反复咀嚼你当时那句略显生硬的结论。",
+                $"【能量续航机制】当外界评价与你的内部判断冲突时，你会本能地启动逻辑屏蔽或目标转移。建议每月留出一次不设 KPI 的「纯粹复盘时刻」，主动听取一两位信任之人的真实反馈，防止自信滑向固执。"
             }
             : new List<string>
             {
-                $"作为 {fullCode}，你的敏感进取（-T 维度）赋予了你极高的自我觉察力与细节警觉度。你很难满足于「凑合就行」，总能比别人更早嗅到风险与不完美。",
-                "需要注意的是，-T 维度在疲惫期容易演变为「反刍思维」（深夜反复回放白天说过的一句话）。把「我是不是不够好」切换成「这件事客观上哪里可以微调」，能为你省下大量精神内耗。"
+                $"【情绪雷达与极致敏锐度】作为 {fullCode}，你的敏感进取（-T 维度）赋予了你极高的自我觉察力与细节警觉度。你很难满足于「凑合就行」，总能比别人更早嗅到方案里的漏洞、关系里的微妙温差以及未来的潜在风险。这种高敏雷达往往是你做出高质量作品和深度共情他人的秘密武器。",
+                $"【反刍思维与内耗陷阱】需要注意的是，-T 维度在连续熬夜或高压期极易演变为「反刍思维」——深夜躺在床上反复回放白天某句没说好的话，或者因为 5% 的不完美否定掉 95% 的成绩。请记住：完美主义的本质往往不是追求卓越，而是害怕被批评或被否定。",
+                $"【心理能量止损法则】当你陷入自我攻击时，试着把脑海里的「我是不是不够好」强行翻译为「这件事客观上哪一个环节可以微调」。将情绪问题降维成具体动作，能为你省下至少一半的精神内耗。"
             };
 
         var borderlineInsight = BuildBorderlineInsight(scores, profile);
 
         var domCode = scores.FunctionStack.ElementAtOrDefault(0) ?? "Ni";
         var auxCode = scores.FunctionStack.ElementAtOrDefault(1) ?? "Te";
+        var terCode = scores.FunctionStack.ElementAtOrDefault(2) ?? "Fi";
         var infCode = scores.FunctionStack.ElementAtOrDefault(3) ?? "Se";
         var blindCode = PsychometricScoringService.GetBlindSpotCode(profile.FunctionStack);
 
         var domMeta = MbtiCatalog.Functions[domCode];
         var auxMeta = MbtiCatalog.Functions[auxCode];
+        var terMeta = MbtiCatalog.Functions[terCode];
         var infMeta = MbtiCatalog.Functions[infCode];
         var blindMeta = MbtiCatalog.Functions[blindCode];
 
         var jungianParagraphs = new List<string>
         {
-            $"【主导引擎 · {domMeta.Code} {domMeta.Name}】{domMeta.DominantDesc}",
-            $"【辅助平衡 · {auxMeta.Code} {auxMeta.Name}】{auxMeta.AuxiliaryDesc}",
-            $"【劣势短板 · {infMeta.Code} {infMeta.Name}】{infMeta.InferiorDesc}",
-            $"【盲点警示 · {blindMeta.Code} {blindMeta.Name}】{blindMeta.BlindSpotDesc}"
+            $"【第一引擎 · 主导功能 {domMeta.Code} {domMeta.Name}】{domMeta.DominantDesc} 这是你无需耗费意志力、呼吸般自然运行的认知通道，也是你最容易在人群中建立不可替代性的核心天赋。",
+            $"【第二引擎 · 辅助功能 {auxMeta.Code} {auxMeta.Name}】{auxMeta.AuxiliaryDesc} 当主导功能负责向外或向内吸收信息/确立方向时，辅助功能负责为你校准现实边界，决定你的想法能否真正落地生根。",
+            $"【第三功能 · 调节阀 {terMeta.Code} {terMeta.Name}】处于第三位的 {terMeta.Code}（{terMeta.ShortTitle}）通常带有「孩童般的纯粹与好奇」。平时它能为你带来惊喜与调节，但在疲惫逃避主业时，也容易变成你的舒适区躲避工具。",
+            $"【第四功能 · 劣势短板与高压黑化（Grip Stress）{infMeta.Code} {infMeta.Name}】{infMeta.InferiorDesc} 在荣格心理动力学中，当一个人长期透支主导功能却得不到正反馈时，人格会瞬间跌入劣势功能的「黑化失控态」（Grip）：表现为一反常态地执着于 {infMeta.ShortTitle} 的极端面，事后又感到深深的疲惫与懊悔。",
+            $"【第七功能 · 盲点警示（PoLR）{blindMeta.Code} {blindMeta.Name}】{blindMeta.BlindSpotDesc} 这块区域是你最容易被他人误解、也最难靠自己单打独斗补齐的死角。"
         };
 
         if (!string.IsNullOrEmpty(scores.AtypicalFunction) &&
@@ -122,6 +127,8 @@ public class TemplateReportGenerator : IReportGenerator
             jungianParagraphs.Add(
                 $"【非典型高分亮眼信号 · {atypicalMeta.Code} {atypicalMeta.Name}】本次测评显示，虽然 {atypicalMeta.Code} 并非 {profile.TypeCode} 的传统前四位功能，但你的实测得分依然突出。这通常意味着你在后天成长或职业训练中刻意打磨出了跨界能力，让你兼具原生优势与「{atypicalMeta.ShortTitle}」的复合竞争力。");
         }
+
+        var workplaceCommGuide = BuildWorkplaceCommGuide(profile.Group);
 
         return new PersonalReportFull
         {
@@ -140,59 +147,73 @@ public class TemplateReportGenerator : IReportGenerator
                     ActionTips =
                     [
                         isAssertive
-                            ? "在给出直接判断前，先停顿 3 秒确认对方的情绪需求。"
-                            : "每天设定一个「停止复盘截止时间」（如晚上 22:30 后不再复盘白天得失）。",
-                        "当你感到莫名烦躁时，对照你的主要优势与盲点，识别是否是环境剥夺了你的核心能量来源。"
+                            ? "在给出直接判断前，先停顿 3 秒确认对方的情绪需求，避免无意中显得过于强势。"
+                            : "每天设定一个「停止复盘截止时间」（如晚上 22:30 后不再复盘白天得失），把大脑交还给睡眠。",
+                        "当你感到莫名烦躁或抽离时，对照你的主副功能，识别是否是环境长期剥夺了你的核心能量来源。",
+                        "建立一份「高光能量清单」：记录最近三次让你感到心流与充沛的事情，未来优先向此类任务倾斜。"
                     ]
                 },
                 new ReportChapterContent
                 {
                     Key = "jungian_stack",
-                    Title = $"二、荣格八维认知功能栈：{string.Join(" → ", scores.FunctionStack)}",
-                    Summary = $"你的大脑最习惯用 {domMeta.Name}({domMeta.Code}) 接收世界，并用 {auxMeta.Name}({auxMeta.Code}) 做出判断或落地。",
+                    Title = $"二、荣格八维认知栈与高压黑化预警：{string.Join(" → ", scores.FunctionStack)}",
+                    Summary = $"你的大脑最习惯用 {domMeta.Name}({domMeta.Code}) 确立视角，并用 {auxMeta.Name}({auxMeta.Code}) 做出判断或落地。",
                     Paragraphs = jungianParagraphs,
                     ActionTips =
                     [
                         $"激活劣势功能 {infMeta.Code}：{infMeta.GrowthTip}",
+                        $"识别黑化前兆：一旦发现自己突然变得极度挑剔、暴躁或沉迷低级感官刺激，立刻暂停重大决策，先休息 12 小时。",
                         $"保护盲点功能 {blindMeta.Code}：在涉及「{blindMeta.ShortTitle}」的高风险决策时，主动找擅长该功能的伙伴帮你把关。"
                     ]
                 },
                 new ReportChapterContent
                 {
                     Key = "career_wealth",
-                    Title = "三、天赋优势、盲点避坑与高潜职业赛道",
-                    Summary = $"核心优势：{string.Join("；", profile.Strengths)}",
+                    Title = "三、天赋变现、职场上下级红黑榜与避坑指南",
+                    Summary = $"核心不可替代性：{string.Join("；", profile.Strengths)}",
                     Paragraphs =
                     [
-                        $"在职场生态中，{profile.TypeCode} 最大的不可替代性在于：{string.Join("，", profile.Strengths)}。当你把精力集中在这三点时，往往能用 20% 的努力撬动 80% 的产出。",
-                        $"需要重点规避的消耗源：{string.Join("；", profile.BlindSpots)}。",
-                        $"职业发展建议：{profile.CareerAdvice}"
+                        $"【天赋变现杠杆】在职场与商业生态中，{profile.TypeCode} 最大的护城河在于：{string.Join("，", profile.Strengths)}。当你把 80% 的精力聚焦在这三点上，而不是死磕自己不擅长的琐碎短板时，往往能用 20% 的努力撬动 80% 的产出与不可替代性。",
+                        $"【隐形消耗源预警】你最容易被以下三类环境或任务快速掏空：{string.Join("；", profile.BlindSpots)}。如果一份工作每天都在高频触发你的盲点区，再高的薪资也会迅速消耗你的职业生命力。",
+                        $"【职业进阶建议】{profile.CareerAdvice}",
+                        workplaceCommGuide
                     ],
                     ActionTips =
                     [
-                        $"优先匹配岗位：{string.Join("、", profile.RecommendedCareers)}。",
-                        "面试或挑选团队时，重点考察直属领导的沟通风格与团队自由度是否与你的认知栈匹配。"
+                        $"优先匹配赛道：{string.Join("、", profile.RecommendedCareers)}。",
+                        "面试或挑选合作团队时，反向考察直属领导的决策节奏与授权边界，比单纯看公司名气更重要。",
+                        "每季度整理一次自己的「代表作与可迁移资产」，确保你的核心能力不依附于单一平台。"
                     ]
                 },
                 new ReportChapterContent
                 {
                     Key = "intimacy_growth",
-                    Title = "四、亲密关系模式与 30 天成长处方",
+                    Title = "四、亲密关系模式、依恋卡点与 30 天突破处方",
                     Summary = $"高共鸣搭档参考：{string.Join(" / ", profile.IdealPartners)}",
                     Paragraphs =
                     [
-                        profile.LoveAdvice,
-                        $"在长期亲密关系中，{fullCode} 最容易陷入的模式是「用自己习惯被爱的方式去爱对方」。当你们发生分歧时，先识别对方是在表达情绪，还是在寻求解决方案。"
+                        $"【亲密底色与吸引法则】{profile.LoveAdvice}",
+                        $"【关系推进第三个月的典型卡点】在长期亲密关系中，{fullCode} 最容易陷入的模式是「用自己习惯被爱的方式去爱对方」。激情期褪去后，当你感到委屈或疲惫时，往往是因为对方没有按你的认知频道接收信号。先识别对方此刻是在寻求情绪安抚，还是在探讨客观方案，能直接化解 70% 的冷战。",
+                        $"【30 天内在成长蓝图】真正成熟的 {fullCode}，既能保持原生人格的锐度与温度，又能温柔地接纳他人的不同。第一周练习「观察而不急着下结论」；第二周练习「清晰表达自己的边界与真实需求」；第三到四周刻意尝试一件「不完美但已完成」的小事，打破固有惯性。"
                     ],
                     ActionTips =
                     [
-                        "邀请你的伴侣或挚友使用你的专属短码进行「双人合盘」，直接生成你们的冲突翻译器。",
-                        "本周刻意练习一件「不完美但已完成」的小事，打破固有惯性。"
+                        "把你的专属永久合盘链接发给伴侣或挚友，直接生成你们的《冲突翻译器与急救降温话术》。",
+                        "在关系发生摩擦时，约定使用「我感到……因为我需要……」句式替代「你总是……」。",
+                        "允许自己每周有至少 2 小时完全属于自己的无目的放空时间，先安顿好自己，才能更好地爱人。"
                     ]
                 }
             ]
         };
     }
+
+    private static string BuildWorkplaceCommGuide(string group) => group switch
+    {
+        "NT" => "【职场上下级红黑榜】面对 SJ（传统秩序型）领导时，汇报务必先给结论、数据与时间节点，切忌只讲宏观战略而忽略执行细节；面对 NF（理想共情型）伙伴时，提意见前先肯定对方的初心与价值，避免纯理性拆台让团队气氛骤冷；面对 SP（灵活行动型）同事时，用短期里程碑代替长篇理论说教，效率会翻倍。",
+        "NF" => "【职场上下级红黑榜】面对 NT（战略理性型）领导时，汇报请多用结构化要点（1-2-3）和客观收益支撑你的直觉洞察，减少情绪化铺垫；面对 SJ（稳健务实型）上司时，主动对齐可量化的交付标准与截止期限；面对 SP 同事时，明确分工边界，避免因为过度共情而替对方兜底所有杂活。",
+        "SJ" => "【职场上下级红黑榜】面对 NT（战略创新型）领导时，先理解对方想突破的底层痛点再补充风险预案，不要一上来就用「以前都是这么做的」泼冷水；面对 NF（理想主义型）同事时，给予适度的情绪认可与意义肯定，能极大激发他们的产出；面对 SP 伙伴时，保留一定弹性空间，重点对齐结果而非死盯过程。",
+        _ => "【职场上下级红黑榜】面对 SJ（秩序掌控型）领导时，养成关键节点主动同步进度的习惯，能瞬间赢得对方信任并换取更大的行动自由；面对 NT 上司时，展示你在实战中的快速试错与直觉敏锐度；面对 NF 同事时，多一点耐心倾听对方的理念共鸣，你们能碰撞出极佳的创意火花。"
+    };
 
     public CompatibilityPreview BuildCompatibilityPreview(
         CompatibilityRecord record,

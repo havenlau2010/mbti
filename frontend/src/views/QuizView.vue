@@ -9,6 +9,7 @@ const router = useRouter()
 
 const code = computed(() => String(route.params.code || 'quick_28'))
 const inviteCode = computed(() => (route.query.invite ? String(route.query.invite) : undefined))
+const pairShareCode = computed(() => (route.query.pair ? String(route.query.pair).trim().toUpperCase() : undefined))
 
 const questionnaire = ref<QuestionnaireDetail | null>(null)
 const loading = ref(true)
@@ -140,6 +141,7 @@ async function handleSubmit() {
       questionnaireCode: questionnaire.value.code,
       nickname: nickname.value.trim() || undefined,
       inviteCode: inviteCode.value,
+      pairInitiatorShareCode: pairShareCode.value,
       answers: questionnaire.value.questions.map((q) => ({
         questionId: q.id,
         value: answers.value[q.id] ?? 3
@@ -165,11 +167,13 @@ async function handleSubmit() {
   <div class="mx-auto max-w-2xl px-4 py-6 sm:py-10">
     <!-- 合盘邀请提示条 -->
     <div
-      v-if="inviteCode"
+      v-if="pairShareCode || inviteCode"
       class="mb-4 flex items-center gap-2.5 rounded-2xl border border-[#E5C6C9] bg-[#FCF3F4] px-4 py-3 text-xs font-medium text-[#9E333C]"
     >
       <Users class="h-4 w-4 shrink-0 text-[#C04851]" />
-      <span>正在赴约好友的双人合盘（邀请码 <strong class="font-mono">{{ inviteCode }}</strong>），答完即刻揭晓你们的默契度！</span>
+      <span>
+        正在赴约好友的双人合盘（{{ pairShareCode ? `好友短码 ${pairShareCode}` : `邀请码 ${inviteCode}` }}），答完即刻揭晓你们的默契度！
+      </span>
     </div>
 
     <div v-if="loading" class="h-80 animate-pulse rounded-3xl bg-[#EFE9DE]" />
