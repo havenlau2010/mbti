@@ -322,7 +322,15 @@ function productLabel(pt: ProductTypeCode) {
                   {{ item.title }}
                   <span v-if="item.nickname" class="font-sans text-xs font-normal text-[#7A7166]">· {{ item.nickname }}</span>
                 </div>
-                <div class="text-[11px] text-[#9C9286]">短码 {{ item.shareCode }}</div>
+                <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[#9C9286]">
+                  <span>短码 {{ item.shareCode }}</span>
+                  <span
+                    v-if="item.tierBadge"
+                    class="rounded-full border border-[#DFC9A3] bg-[#FBF6EC] px-2 py-0.2 text-[10px] font-semibold text-[#8C6223]"
+                  >
+                    {{ item.tierBadge }}{{ item.integrationIndex ? ` · ${item.integrationIndex}分` : '' }}
+                  </span>
+                </div>
               </div>
             </div>
 

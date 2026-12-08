@@ -114,11 +114,83 @@ public class ScoringAndReportTests
 
         Assert.False(preview.IsUnlocked);
         Assert.Null(preview.FullReport);
-        Assert.Equal(4, preview.LockedChapters.Count);
+        Assert.Equal(5, preview.LockedChapters.Count);
+        Assert.NotNull(preview.Scores.Tier);
+        Assert.Contains(preview.LockedChapters, c => c.Key == "tier_evolution");
 
         var full = generator.BuildPersonalFull(session, scores);
-        Assert.Equal(4, full.Chapters.Count);
+        Assert.Equal(5, full.Chapters.Count);
+        Assert.Contains(full.Chapters, c => c.Key == "tier_evolution");
         Assert.NotEmpty(full.RecommendedCareers);
+    }
+
+    [Fact]
+    public void TierEvaluation_DistinguishesAwakeningBalancedAndIntegratedStates()
+    {
+        // 1. 低阶破茧态（一三循环：第三功能 Fi > 辅助功能 Te，劣势 Se 低迷，且高敏感 -T）
+        var lowScores = new AssessmentScores
+        {
+            FunctionStack = ["Ni", "Te", "Fi", "Se"],
+            Dimensions =
+            [
+                new DimensionPercentage { Key = "AT", LeftCode = "A", RightCode = "T", LeftPercent = 22, RightPercent = 78, DominantCode = "T" }
+            ],
+            JungianFunctions =
+            [
+                new JungianFunctionScore { Code = "Ni", Score = 88 },
+                new JungianFunctionScore { Code = "Te", Score = 44 },
+                new JungianFunctionScore { Code = "Fi", Score = 74 },
+                new JungianFunctionScore { Code = "Se", Score = 24 }
+            ]
+        };
+        var lowTier = PsychometricScoringService.EvaluateTier("INTJ", "T", lowScores, hasMeasuredFunctions: true);
+        Assert.Equal("Awakening", lowTier.TierCode);
+        Assert.Equal("一阶 · 破茧期", lowTier.TierBadge);
+        Assert.True(lowTier.HasLoopRisk);
+        Assert.InRange(lowTier.IntegrationIndex, 35, 54);
+
+        // 2. 高阶圆融态（主副功能强健、劣势功能觉醒整合、情绪稳态良好）
+        var highScores = new AssessmentScores
+        {
+            FunctionStack = ["Ni", "Te", "Fi", "Se"],
+            AtypicalFunction = "Fe",
+            Dimensions =
+            [
+                new DimensionPercentage { Key = "AT", LeftCode = "A", RightCode = "T", LeftPercent = 78, RightPercent = 22, DominantCode = "A" }
+            ],
+            JungianFunctions =
+            [
+                new JungianFunctionScore { Code = "Ni", Score = 86 },
+                new JungianFunctionScore { Code = "Te", Score = 80 },
+                new JungianFunctionScore { Code = "Fi", Score = 66 },
+                new JungianFunctionScore { Code = "Se", Score = 64 }
+            ]
+        };
+        var highTier = PsychometricScoringService.EvaluateTier("INTJ", "A", highScores, hasMeasuredFunctions: true);
+        Assert.Equal("Integrated", highTier.TierCode);
+        Assert.Equal("三阶 · 高阶圆融", highTier.TierBadge);
+        Assert.False(highTier.HasLoopRisk);
+        Assert.InRange(highTier.IntegrationIndex, 75, 96);
+
+        // 3. 全选 3 中立刷题保护：不应被误判为三阶高阶圆融
+        var neutralScores = new AssessmentScores
+        {
+            FunctionStack = ["INFP" == "INFP" ? "Fi" : "Ni", "Ne", "Si", "Te"],
+            BorderlineDimensions = ["EI", "SN", "TF", "JP"],
+            Dimensions =
+            [
+                new DimensionPercentage { Key = "AT", LeftCode = "A", RightCode = "T", LeftPercent = 51, RightPercent = 49, DominantCode = "A" }
+            ],
+            JungianFunctions =
+            [
+                new JungianFunctionScore { Code = "Fi", Score = 54 },
+                new JungianFunctionScore { Code = "Ne", Score = 53 },
+                new JungianFunctionScore { Code = "Si", Score = 51 },
+                new JungianFunctionScore { Code = "Te", Score = 48 }
+            ]
+        };
+        var neutralTier = PsychometricScoringService.EvaluateTier("INFP", "A", neutralScores, hasMeasuredFunctions: true);
+        Assert.NotEqual("Integrated", neutralTier.TierCode);
     }
 
     [Fact]

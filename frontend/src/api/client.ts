@@ -38,12 +38,29 @@ export interface JungianFunctionScore {
   score: number
 }
 
+export interface PersonalityTierEvaluation {
+  tierCode: 'Awakening' | 'Balanced' | 'Integrated' | string
+  tierBadge: string
+  tierSubtitle: string
+  integrationIndex: number
+  auxiliaryStrength: number
+  inferiorBalance: number
+  emotionalAnchor: number
+  hasLoopRisk: boolean
+  loopCode: string
+  currentPortrait: string
+  lowTierSnapshot: string
+  highTierSnapshot: string
+  nextStageHint: string
+}
+
 export interface AssessmentScores {
   dimensions: DimensionPercentage[]
   borderlineDimensions: string[]
   jungianFunctions: JungianFunctionScore[]
   functionStack: string[]
   atypicalFunction?: string | null
+  tier?: PersonalityTierEvaluation | null
 }
 
 export interface TypeProfileSummary {
@@ -254,6 +271,8 @@ export interface MyRecordsResponse {
     group: string
     isUnlocked: boolean
     createdAt: string
+    tierBadge?: string | null
+    integrationIndex?: number | null
   }[]
   compatibilities: {
     inviteCode: string
@@ -317,6 +336,21 @@ export interface CatalogTypeSummary {
   keywords: string[]
   celebrityMatches: string[]
   functionStack: string[]
+  lowTierTitle?: string
+  highTierTitle?: string
+}
+
+export interface CatalogTierComparison {
+  loopCode: string
+  gripCode: string
+  lowTierTitle: string
+  lowTierSummary: string
+  lowTierSignals: string[]
+  midTierTitle: string
+  midTierSummary: string
+  highTierTitle: string
+  highTierSummary: string
+  highTierSignals: string[]
 }
 
 export interface CatalogTypeDetail extends CatalogTypeSummary {
@@ -336,6 +370,7 @@ export interface CatalogTypeDetail extends CatalogTypeSummary {
     shortTitle: string
     coreDrive: string
   }[]
+  tierComparison?: CatalogTierComparison
 }
 
 export interface SiteConfig {

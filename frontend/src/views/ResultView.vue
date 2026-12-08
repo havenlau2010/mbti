@@ -12,7 +12,10 @@ import {
   Heart,
   Compass,
   MessageSquareHeart,
-  Send
+  Send,
+  TrendingUp,
+  AlertTriangle,
+  Crown
 } from 'lucide-vue-next'
 import { api, type AiFollowUpStatus, type PersonalReportPreview } from '../api/client'
 import { formatYuan, getGroupTheme, getTypeAvatarUrl } from '../utils/theme'
@@ -42,9 +45,16 @@ const aiAsking = ref(false)
 const aiError = ref('')
 
 const quickAiPrompts = [
+  '我该如何打破自身的一三功能死循环，更快迈向高阶圆融态？',
   '面对强势领导或难缠同事，我该如何高效沟通不内耗？',
   '深夜容易反复复盘焦虑时，有什么适合我的快速止损方法？',
   '在亲密关系里，我最容易因为什么产生误解，怎么表达更好？'
+]
+
+const tierStages = [
+  { code: 'Awakening', label: '一阶 · 破茧期', range: '35–54' },
+  { code: 'Balanced', label: '二阶 · 持衡期', range: '55–74' },
+  { code: 'Integrated', label: '三阶 · 高阶圆融', range: '75–96' }
 ]
 
 const theme = computed(() => getGroupTheme(report.value?.profile.group))
@@ -186,6 +196,13 @@ async function handlePairPartner() {
               <div class="flex flex-wrap items-baseline gap-2.5">
                 <h1 class="font-serif-cn text-3xl font-bold tracking-wide sm:text-5xl">{{ report.profile.fullTypeCode }}</h1>
                 <span class="font-serif-cn text-lg font-semibold text-white/95 sm:text-xl">{{ report.profile.title }}</span>
+                <span
+                  v-if="report.scores.tier"
+                  class="inline-flex items-center gap-1 rounded-full border border-white/35 bg-white/18 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-[#FFFDF9] backdrop-blur"
+                >
+                  <Crown class="h-3 w-3 text-[#F7DC88]" />
+                  <span>{{ report.scores.tier.tierBadge }} · {{ report.scores.tier.integrationIndex }}分</span>
+                </span>
               </div>
               <p class="font-serif-cn mt-2 text-xs tracking-wide text-white/90 sm:text-sm">
                 「{{ report.profile.motto }}」
@@ -280,6 +297,131 @@ async function handlePairPartner() {
         </div>
       </section>
 
+      <!-- 人格高低阶演化与当前心镜阶位（MVP 核心模块） -->
+      <section v-if="report.scores.tier" class="paper-card mt-6 rounded-3xl p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <TrendingUp class="h-4 w-4 text-[#B68D40]" />
+              <h2 class="font-serif-cn text-base font-bold tracking-wide text-[#26231E]">
+                观境 · 人格高低阶光谱与心镜阶位
+              </h2>
+              <span
+                v-if="report.scores.tier.hasLoopRisk"
+                class="inline-flex items-center gap-1 rounded-full border border-[#E7C697] bg-[#FDF5E8] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A5B1A]"
+              >
+                <AlertTriangle class="h-3 w-3" />
+                <span>警惕「{{ report.scores.tier.loopCode }}」</span>
+              </span>
+            </div>
+            <p class="mt-1 text-xs text-[#7A7166]">{{ report.scores.tier.tierSubtitle }}</p>
+          </div>
+
+          <div class="flex items-center gap-2 rounded-2xl border border-[#DFC9A3] bg-[#FBF6EC] px-3.5 py-2">
+            <Crown class="h-4 w-4 text-[#B68D40]" />
+            <div>
+              <div class="font-serif-cn text-xs font-bold text-[#26231E]">{{ report.scores.tier.tierBadge }}</div>
+              <div class="text-[10px] font-medium text-[#8C6223]">
+                高阶整合指数 <strong>{{ report.scores.tier.integrationIndex }}</strong> / 100
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 三阶进度条与里程碑 -->
+        <div class="mt-4 rounded-2xl border border-[#EAE2D6] bg-[#FAF7F2] p-4">
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div
+              v-for="st in tierStages"
+              :key="st.code"
+              class="rounded-xl border px-2 py-2 transition"
+              :class="
+                report.scores.tier.tierCode === st.code
+                  ? 'border-[#CBB489] bg-[#FFFDF9] text-[#26231E] shadow-2xs'
+                  : 'border-transparent text-[#9C9286]'
+              "
+            >
+              <div class="font-serif-cn text-xs font-bold">{{ st.label }}</div>
+              <div class="mt-0.5 text-[10px]">指数 {{ st.range }}</div>
+            </div>
+          </div>
+
+          <div class="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#E8E0D2]">
+            <div
+              class="h-full rounded-full transition-all duration-500"
+              :style="{ width: report.scores.tier.integrationIndex + '%', backgroundColor: theme.accentHex }"
+            />
+          </div>
+
+          <div class="mt-3 grid grid-cols-3 gap-2 border-t border-[#ECE4D7] pt-3 text-center text-[11px]">
+            <div>
+              <span class="text-[#8C8378]">主副协同度</span>
+              <div class="mt-0.5 font-mono text-xs font-bold text-[#26231E]">{{ report.scores.tier.auxiliaryStrength }}</div>
+            </div>
+            <div>
+              <span class="text-[#8C8378]">劣势整合度</span>
+              <div class="mt-0.5 font-mono text-xs font-bold text-[#26231E]">{{ report.scores.tier.inferiorBalance }}</div>
+            </div>
+            <div>
+              <span class="text-[#8C8378]">情绪稳态值</span>
+              <div class="mt-0.5 font-mono text-xs font-bold text-[#26231E]">{{ report.scores.tier.emotionalAnchor }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 当前阶位解读 -->
+        <p class="mt-4 text-sm leading-relaxed text-[#3D3730]">
+          {{ report.scores.tier.currentPortrait }}
+        </p>
+
+        <!-- 本类型低阶失衡 vs 高阶觉醒镜像对照 -->
+        <div class="mt-4 grid gap-3 sm:grid-cols-2">
+          <div class="rounded-2xl border border-[#E8D2C5] bg-[#FCF6F2] p-3.5">
+            <div class="flex items-center justify-between text-xs font-bold text-[#9A4B31]">
+              <span>低阶失衡警戒 · {{ report.profile.typeCode }}</span>
+              <span class="rounded bg-[#F3E3D8] px-1.5 py-0.5 text-[10px] font-medium">内耗/防御态</span>
+            </div>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#5E4A41]">
+              {{ report.scores.tier.lowTierSnapshot }}
+            </p>
+          </div>
+
+          <div class="rounded-2xl border border-[#C9DFD7] bg-[#F2F8F5] p-3.5">
+            <div class="flex items-center justify-between text-xs font-bold text-[#265E50]">
+              <span>高阶圆融灯塔 · {{ report.profile.typeCode }}</span>
+              <span class="rounded bg-[#DFEFE9] px-1.5 py-0.5 text-[10px] font-medium">四维觉醒态</span>
+            </div>
+            <p class="mt-1.5 text-xs leading-relaxed text-[#38524B]">
+              {{ report.scores.tier.highTierSnapshot }}
+            </p>
+          </div>
+        </div>
+
+        <!-- 付费修行处方引导钩子 / 图鉴跳转 -->
+        <div class="mt-4 flex flex-col justify-between gap-3 rounded-2xl border border-[#E6DAC5] bg-[#FBF7EE] px-4 py-3 sm:flex-row sm:items-center">
+          <p class="text-xs leading-relaxed text-[#6E5628]">
+            {{ report.isUnlocked ? '已为你启封下方深度长卷第三章《人格阶位跃迁与破循环处方》。' : report.scores.tier.nextStageHint }}
+          </p>
+          <div class="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              class="rounded-xl border border-[#DFD2BC] bg-[#FFFDF9] px-3 py-1.5 text-xs font-semibold text-[#4A433B] transition hover:bg-[#F3ECE0]"
+              @click="router.push(`/types/${report.profile.typeCode}`)"
+            >
+              高低阶图鉴
+            </button>
+            <button
+              v-if="!report.isUnlocked"
+              type="button"
+              class="rounded-xl bg-[#26231E] px-3.5 py-1.5 text-xs font-semibold text-[#F7E7CE] transition hover:bg-[#3A352E]"
+              @click="checkoutOpen = true"
+            >
+              解锁跃迁处方 →
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- 免费核心洞察 -->
       <section class="paper-card mt-6 rounded-3xl p-6">
         <h2 class="font-serif-cn flex items-center gap-2 text-base font-bold tracking-wide text-[#26231E]">
@@ -360,7 +502,7 @@ async function handlePairPartner() {
               心镜深度长卷 · 待启封
             </span>
             <h2 class="font-serif-cn mt-2 text-lg font-bold tracking-wide text-[#26231E] sm:text-xl">
-              {{ report.profile.fullTypeCode }} 个人荣格八维精解长卷（约 3,650 字）
+              {{ report.profile.fullTypeCode }} 个人荣格八维与高阶跃迁长卷（约 4,600 字）
             </h2>
           </div>
           <div class="text-right">

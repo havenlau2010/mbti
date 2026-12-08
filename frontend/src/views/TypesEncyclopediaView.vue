@@ -39,6 +39,8 @@ const filteredTypes = computed(() => {
     return (
       t.typeCode.toLowerCase().includes(q) ||
       t.title.toLowerCase().includes(q) ||
+      (t.lowTierTitle || '').toLowerCase().includes(q) ||
+      (t.highTierTitle || '').toLowerCase().includes(q) ||
       t.keywords.some((k) => k.toLowerCase().includes(q)) ||
       (t.celebrityMatches || []).some((c) => c.toLowerCase().includes(q))
     )
@@ -132,6 +134,16 @@ const filteredTypes = computed(() => {
           <p class="mt-2 line-clamp-2 text-xs leading-relaxed text-[#6E665C]">
             「{{ t.motto }}」
           </p>
+
+          <!-- 低阶 vs 高阶一句话标签预览 -->
+          <div v-if="t.lowTierTitle && t.highTierTitle" class="mt-2.5 space-y-1 text-[10.5px]">
+            <div class="truncate rounded-lg bg-[#FDF5F0] px-2 py-1 text-[#9A4B31]">
+              <span class="font-semibold">低阶：</span>{{ t.lowTierTitle.split('·').pop()?.trim() }}
+            </div>
+            <div class="truncate rounded-lg bg-[#F1F8F5] px-2 py-1 text-[#265E50]">
+              <span class="font-semibold">高阶：</span>{{ t.highTierTitle.split('·').pop()?.trim() }}
+            </div>
+          </div>
 
           <!-- 公认代表人物标注 -->
           <div v-if="t.celebrityMatches?.length" class="mt-3 rounded-xl border border-[#EFE8DC] bg-[#FAF7F2] px-2.5 py-2">

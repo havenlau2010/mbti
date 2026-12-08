@@ -237,6 +237,12 @@ public class AssessmentsController(
         var assessmentItems = sessions.Select(s =>
         {
             var profile = MbtiCatalog.GetProfile(s.ResultType);
+            var parsedScores = JsonSerializer.Deserialize<AssessmentScores>(s.ScoresJson) ?? new AssessmentScores();
+            var tier = parsedScores.Tier ?? PsychometricScoringService.EvaluateTier(
+                s.ResultType,
+                s.IdentityVariant,
+                parsedScores,
+                !string.Equals(s.QuestionnaireCode, "quick_28", StringComparison.OrdinalIgnoreCase));
             return new MyAssessmentItemDto(
                 s.ShareCode,
                 s.Nickname,
@@ -245,7 +251,9 @@ public class AssessmentsController(
                 profile.Title,
                 profile.Group,
                 ent.HasActivePass || paidPersonalSet.Contains(s.ShareCode),
-                s.CreatedAt);
+                s.CreatedAt,
+                tier.TierBadge,
+                tier.IntegrationIndex);
         }).ToList();
 
         var sessionIds = sessions.Select(s => s.Id).ToHashSet();

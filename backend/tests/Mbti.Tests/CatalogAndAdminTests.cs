@@ -20,6 +20,15 @@ public class CatalogAndAdminTests
             Assert.All(profile.FunctionStack, fn => Assert.True(MbtiCatalog.Functions.ContainsKey(fn)));
             Assert.NotEmpty(profile.RecommendedCareers);
             Assert.NotEmpty(profile.IdealPartners);
+
+            Assert.True(MbtiTierCatalog.Items.ContainsKey(code));
+            var tier = MbtiTierCatalog.Get(code);
+            Assert.Equal(3, tier.LowTierSignals.Length);
+            Assert.Equal(3, tier.HighTierSignals.Length);
+            Assert.Equal(3, tier.EvolutionPrescriptions.Length);
+            Assert.False(string.IsNullOrWhiteSpace(tier.LoopCode));
+            Assert.False(string.IsNullOrWhiteSpace(tier.LowTierTitle));
+            Assert.False(string.IsNullOrWhiteSpace(tier.HighTierTitle));
         }
     }
 

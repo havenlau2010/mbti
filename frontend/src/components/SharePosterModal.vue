@@ -136,13 +136,21 @@ async function handleDownload() {
 
             <div>
               <!-- 顶部题头与朱砂小方印 -->
-              <div class="flex items-center justify-between border-b border-[#EFE8DC] pb-2.5">
+              <div class="flex items-center justify-between border-b border-[#EFE8DC] pb-2">
                 <div class="text-[10.5px] tracking-widest text-[#8C8378]">
                   心镜 · {{ theme.cnName }}
                 </div>
-                <span class="rounded border border-[#C04851]/55 bg-[#FCF2F3] px-1.5 py-0.5 font-serif-cn text-[10px] font-bold text-[#B23A43]">
-                  稀有 {{ report.profile.rarity }}
-                </span>
+                <div class="flex items-center gap-1">
+                  <span
+                    v-if="report.scores.tier"
+                    class="rounded border border-[#CBB489] bg-[#FBF6EC] px-1.5 py-0.5 font-serif-cn text-[9.5px] font-bold text-[#7A5B21]"
+                  >
+                    {{ report.scores.tier.tierBadge }} · {{ report.scores.tier.integrationIndex }}
+                  </span>
+                  <span class="rounded border border-[#C04851]/55 bg-[#FCF2F3] px-1.5 py-0.5 font-serif-cn text-[9.5px] font-bold text-[#B23A43]">
+                    稀有 {{ report.profile.rarity }}
+                  </span>
+                </div>
               </div>
 
               <!-- 署名、主称号与经典小人插图 -->

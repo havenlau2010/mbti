@@ -46,10 +46,11 @@ public class P2AndPaymentTests
         var full = generator.BuildPersonalFull(session, scores);
         var allText = string.Join("\n", full.Chapters.SelectMany(c => c.Paragraphs).Concat(full.Chapters.SelectMany(c => c.ActionTips)));
 
-        Assert.Equal(4, full.Chapters.Count);
-        Assert.True(allText.Length >= 1800, $"Expected >= 1800 chars, actual {allText.Length}");
+        Assert.Equal(5, full.Chapters.Count);
+        Assert.True(allText.Length >= 2200, $"Expected >= 2200 chars, actual {allText.Length}");
         Assert.Contains("职场上下级红黑榜", allText);
         Assert.Contains("Grip Stress", allText);
+        Assert.Contains("人格阶位跃迁", string.Join("\n", full.Chapters.Select(c => c.Title)));
     }
 
     [Fact]

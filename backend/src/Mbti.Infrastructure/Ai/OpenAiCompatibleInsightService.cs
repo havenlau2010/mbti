@@ -281,6 +281,11 @@ public class OpenAiCompatibleInsightService(
 
     private static string BuildProfileContext(TestSession session, AssessmentScores scores)
     {
+        var tier = scores.Tier ?? PsychometricScoringService.EvaluateTier(
+            session.ResultType,
+            session.IdentityVariant,
+            scores,
+            !string.Equals(session.QuestionnaireCode, "quick_28", StringComparison.OrdinalIgnoreCase));
         var dimText = string.Join("，", scores.Dimensions.Select(d => $"{d.Key}:{d.LeftCode}{d.LeftPercent}%/{d.RightCode}{d.RightPercent}%"));
         var stackText = scores.FunctionStack.Count > 0 ? string.Join(" -> ", scores.FunctionStack) : "-";
         var borderlineText = scores.BorderlineDimensions.Count > 0 ? string.Join("、", scores.BorderlineDimensions) : "无明显摇摆";
@@ -291,6 +296,7 @@ public class OpenAiCompatibleInsightService(
         return $"""
             称呼：{nick}
             人格型：{session.ResultType}-{session.IdentityVariant}
+            当前心镜阶位：{tier.TierBadge}（整合指数 {tier.IntegrationIndex}/100，潜在循环：{tier.LoopCode}）
             五维百分比：{dimText}
             临界摇摆维度：{borderlineText}
             理论功能栈：{stackText}
@@ -334,6 +340,20 @@ public class OpenAiCompatibleInsightService(
         var aux = scores.FunctionStack.ElementAtOrDefault(1) ?? profile.FunctionStack[1];
         var blind = PsychometricScoringService.GetBlindSpotCode(profile.FunctionStack);
         var q = question.Trim();
+
+        if (q.Contains("高阶") || q.Contains("低阶") || q.Contains("进阶") || q.Contains("循环") || q.Contains("成长"))
+        {
+            var tier = scores.Tier ?? PsychometricScoringService.EvaluateTier(
+                session.ResultType,
+                session.IdentityVariant,
+                scores,
+                !string.Equals(session.QuestionnaireCode, "quick_28", StringComparison.OrdinalIgnoreCase));
+            var tierMeta = MbtiTierCatalog.Get(profile.TypeCode);
+            return $"关于你从【{tier.TierBadge}（{tier.IntegrationIndex}分）】迈向更高阶 {fullCode} 的实战路径：\n" +
+                   $"1. 警惕一三死循环：当你处于高压防御态时，最容易跳过辅助功能 {aux} 而滑入「{tierMeta.LoopCode}」；\n" +
+                   $"2. 借辅助功能破局：{tierMeta.EvolutionPrescriptions.FirstOrDefault()}\n" +
+                   $"3. 高阶圆融标志：{tierMeta.HighTierSummary}";
+        }
 
         if (q.Contains("领导") || q.Contains("上司") || q.Contains("职场") || q.Contains("同事") || q.Contains("工作"))
         {

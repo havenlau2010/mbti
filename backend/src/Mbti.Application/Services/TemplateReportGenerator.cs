@@ -9,7 +9,11 @@ public class TemplateReportGenerator : IReportGenerator
     public PersonalReportPreview BuildPersonalPreview(TestSession session, AssessmentScores scores, int unlockPriceCents)
     {
         var profile = MbtiCatalog.GetProfile(session.ResultType);
+        var tierMeta = MbtiTierCatalog.Get(profile.TypeCode);
         var fullCode = $"{profile.TypeCode}-{session.IdentityVariant}";
+        var hasMeasuredFunctions = !string.Equals(session.QuestionnaireCode, "quick_28", StringComparison.OrdinalIgnoreCase);
+        scores.Tier ??= PsychometricScoringService.EvaluateTier(session.ResultType, session.IdentityVariant, scores, hasMeasuredFunctions);
+        var tier = scores.Tier;
 
         return new PersonalReportPreview
         {
@@ -53,7 +57,14 @@ public class TemplateReportGenerator : IReportGenerator
                     EstimatedWords = 1050,
                     Teaser = scores.AtypicalFunction is not null
                         ? $"你的阴影功能 {scores.AtypicalFunction} 意外高达同龄人前列，这让你呈现出非典型的高阶复合特征..."
-                        : $"你的主导功能 {scores.FunctionStack[0]} 与劣势功能 {scores.FunctionStack[3]} 正在暗中拉扯你的日常决策，甚至诱发高压黑化反应..."
+                        : $"你的主导功能 {scores.FunctionStack.ElementAtOrDefault(0) ?? profile.FunctionStack[0]} 与劣势功能 {scores.FunctionStack.ElementAtOrDefault(3) ?? profile.FunctionStack[3]} 正在暗中拉扯你的日常决策，甚至诱发高压黑化反应..."
+                },
+                new ReportChapterPreview
+                {
+                    Key = "tier_evolution",
+                    Title = $"人格阶位跃迁：破除「{tierMeta.LoopCode}」与高阶整合处方",
+                    EstimatedWords = 980,
+                    Teaser = $"你当前处于【{tier.TierBadge} · {tier.IntegrationIndex}分】。为什么同样是 {profile.TypeCode}，有人困在「{tierMeta.LowTierTitle.Split('·').Last().Trim()}」反复内耗，而高阶者能进化为「{tierMeta.HighTierTitle.Split('·').Last().Trim()}」？"
                 },
                 new ReportChapterPreview
                 {
@@ -77,8 +88,12 @@ public class TemplateReportGenerator : IReportGenerator
     public PersonalReportFull BuildPersonalFull(TestSession session, AssessmentScores scores)
     {
         var profile = MbtiCatalog.GetProfile(session.ResultType);
+        var tierMeta = MbtiTierCatalog.Get(profile.TypeCode);
         var fullCode = $"{profile.TypeCode}-{session.IdentityVariant}";
         var isAssertive = session.IdentityVariant == "A";
+        var hasMeasuredFunctions = !string.Equals(session.QuestionnaireCode, "quick_28", StringComparison.OrdinalIgnoreCase);
+        scores.Tier ??= PsychometricScoringService.EvaluateTier(session.ResultType, session.IdentityVariant, scores, hasMeasuredFunctions);
+        var tier = scores.Tier;
 
         var subtypeHeadline = isAssertive
             ? $"{fullCode}（果断自信型）：内核稳健的「破局者」"
@@ -168,8 +183,21 @@ public class TemplateReportGenerator : IReportGenerator
                 },
                 new ReportChapterContent
                 {
+                    Key = "tier_evolution",
+                    Title = $"三、人格阶位跃迁：破除「{tierMeta.LoopCode}」与高阶圆融修行处方",
+                    Summary = $"当前心镜阶位：{tier.TierBadge}（整合指数 {tier.IntegrationIndex}/100 · 主副协同 {tier.AuxiliaryStrength} · 劣势整合 {tier.InferiorBalance}）",
+                    Paragraphs =
+                    [
+                        $"【当前阶位动力学诊断】{tier.CurrentPortrait} 从底层认知参数来看，你的辅助功能（{auxMeta.Code}）支撑度为 {tier.AuxiliaryStrength}/100，劣势功能（{infMeta.Code}）平衡度为 {tier.InferiorBalance}/100，情绪稳态锚点为 {tier.EmotionalAnchor}/100。{(tier.HasLoopRisk ? $"值得注意的是，系统检测到你当前存在明显的「{tierMeta.LoopCode}」内耗倾向——即在压力下容易跳过需要耗费心力的辅助功能 {auxMeta.Code}，退回舒适区的第一与第三功能（{domMeta.Code}+{terMeta.Code}）自我闭环。" : $"可喜的是，你的辅助功能 {auxMeta.Code} 发挥了良好的现实校准作用，有效遏制了滑入「{tierMeta.LoopCode}」的风险。")}",
+                        $"【低阶暗面与一三循环拆解】{tierMeta.LoopBreakMechanism} 当长期处于这种失衡态而不自知时，{profile.TypeCode} 往往会呈现出低阶防御画像：{string.Join("；", tierMeta.LowTierSignals)}。",
+                        $"【高阶圆融跃迁心法】{tierMeta.HighTierMindset} 当你完成这一跃迁，你将活出高阶 {profile.TypeCode} 最迷人的状态：{string.Join("；", tierMeta.HighTierSignals)}。"
+                    ],
+                    ActionTips = tierMeta.EvolutionPrescriptions.ToList()
+                },
+                new ReportChapterContent
+                {
                     Key = "career_wealth",
-                    Title = "三、天赋变现、职场上下级红黑榜与避坑指南",
+                    Title = "四、天赋变现、职场上下级红黑榜与避坑指南",
                     Summary = $"核心不可替代性：{string.Join("；", profile.Strengths)}",
                     Paragraphs =
                     [
@@ -188,7 +216,7 @@ public class TemplateReportGenerator : IReportGenerator
                 new ReportChapterContent
                 {
                     Key = "intimacy_growth",
-                    Title = "四、亲密关系模式、依恋卡点与 30 天突破处方",
+                    Title = "五、亲密关系模式、依恋卡点与 30 天突破处方",
                     Summary = $"高共鸣搭档参考：{string.Join(" / ", profile.IdealPartners)}",
                     Paragraphs =
                     [

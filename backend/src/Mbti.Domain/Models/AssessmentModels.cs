@@ -27,6 +27,26 @@ public class JungianFunctionScore
     public int Score { get; set; } // 0..100
 }
 
+public class PersonalityTierEvaluation
+{
+    /// <summary>
+    /// Awakening (一阶·破茧期) | Balanced (二阶·持衡期) | Integrated (三阶·高阶圆融)
+    /// </summary>
+    public string TierCode { get; set; } = "Balanced";
+    public string TierBadge { get; set; } = "二阶 · 持衡期";
+    public string TierSubtitle { get; set; } = string.Empty;
+    public int IntegrationIndex { get; set; }
+    public int AuxiliaryStrength { get; set; }
+    public int InferiorBalance { get; set; }
+    public int EmotionalAnchor { get; set; }
+    public bool HasLoopRisk { get; set; }
+    public string LoopCode { get; set; } = string.Empty;
+    public string CurrentPortrait { get; set; } = string.Empty;
+    public string LowTierSnapshot { get; set; } = string.Empty;
+    public string HighTierSnapshot { get; set; } = string.Empty;
+    public string NextStageHint { get; set; } = string.Empty;
+}
+
 public class AssessmentScores
 {
     public List<DimensionPercentage> Dimensions { get; set; } = [];
@@ -34,6 +54,7 @@ public class AssessmentScores
     public List<JungianFunctionScore> JungianFunctions { get; set; } = [];
     public List<string> FunctionStack { get; set; } = [];
     public string? AtypicalFunction { get; set; }
+    public PersonalityTierEvaluation? Tier { get; set; }
 }
 
 public class TypeProfileSummary

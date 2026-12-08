@@ -15,19 +15,25 @@ public class CatalogController : ControllerBase
         var list = MbtiCatalog.Types.Values
             .OrderBy(t => Array.IndexOf(GroupOrder, t.Group))
             .ThenBy(t => t.TypeCode)
-            .Select(t => new
+            .Select(t =>
             {
-                typeCode = t.TypeCode,
-                title = t.Title,
-                group = t.Group,
-                groupName = t.GroupName,
-                rarity = t.Rarity,
-                motto = t.Motto,
-                primaryColor = t.PrimaryColor,
-                avatarUrl = $"/avatars/{t.TypeCode.ToLowerInvariant()}.svg",
-                keywords = t.Keywords,
-                celebrityMatches = t.CelebrityMatches,
-                functionStack = t.FunctionStack
+                var tier = MbtiTierCatalog.Get(t.TypeCode);
+                return new
+                {
+                    typeCode = t.TypeCode,
+                    title = t.Title,
+                    group = t.Group,
+                    groupName = t.GroupName,
+                    rarity = t.Rarity,
+                    motto = t.Motto,
+                    primaryColor = t.PrimaryColor,
+                    avatarUrl = $"/avatars/{t.TypeCode.ToLowerInvariant()}.svg",
+                    keywords = t.Keywords,
+                    celebrityMatches = t.CelebrityMatches,
+                    functionStack = t.FunctionStack,
+                    lowTierTitle = tier.LowTierTitle,
+                    highTierTitle = tier.HighTierTitle
+                };
             });
 
         return Ok(list);
@@ -62,6 +68,8 @@ public class CatalogController : ControllerBase
             };
         });
 
+        var tier = MbtiTierCatalog.Get(t.TypeCode);
+
         return Ok(new
         {
             typeCode = t.TypeCode,
@@ -83,7 +91,20 @@ public class CatalogController : ControllerBase
             careerAdvice = t.CareerAdvice,
             loveAdvice = t.LoveAdvice,
             functionStack = t.FunctionStack,
-            functionStackDetails
+            functionStackDetails,
+            tierComparison = new
+            {
+                loopCode = tier.LoopCode,
+                gripCode = tier.GripCode,
+                lowTierTitle = tier.LowTierTitle,
+                lowTierSummary = tier.LowTierSummary,
+                lowTierSignals = tier.LowTierSignals,
+                midTierTitle = tier.MidTierTitle,
+                midTierSummary = tier.MidTierSummary,
+                highTierTitle = tier.HighTierTitle,
+                highTierSummary = tier.HighTierSummary,
+                highTierSignals = tier.HighTierSignals
+            }
         });
     }
 

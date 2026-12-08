@@ -85,7 +85,9 @@ public record MyAssessmentItemDto(
     string Title,
     string Group,
     bool IsUnlocked,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? TierBadge = null,
+    int? IntegrationIndex = null);
 
 public record MyCompatibilityItemDto(
     string InviteCode,
