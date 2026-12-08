@@ -96,6 +96,9 @@ function handleLogout() {
 }
 
 function productLabel(pt: ProductTypeCode) {
+  if (pt === 'AllAccessPass30Days') return '30天全享通票'
+  if (pt === 'AiStrategistPack20') return '军师20次锦囊包'
+  if (pt === 'AttachmentDeepReport') return '亲密依恋交叉卷'
   if (pt === 'PersonalPlusCoupleBundle') return '个人+2次合盘组合包'
   if (pt === 'PersonalDeepReport') return '个人深度长卷'
   return '双人合盘锦囊'
@@ -417,6 +420,9 @@ async function handleResolveTicket(id: string) {
               <option value="PersonalDeepReport">个人深度长卷</option>
               <option value="CoupleCompatibilityReport">双人合盘锦囊</option>
               <option value="PersonalPlusCoupleBundle">个人+2次合盘组合包</option>
+              <option value="AttachmentDeepReport">亲密依恋交叉卷</option>
+              <option value="AiStrategistPack20">军师20次锦囊包</option>
+              <option value="AllAccessPass30Days">30天全享通票</option>
             </select>
             <input
               v-model.number="genCount"

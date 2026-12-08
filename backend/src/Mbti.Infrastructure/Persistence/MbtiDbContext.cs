@@ -14,6 +14,9 @@ public class MbtiDbContext(DbContextOptions<MbtiDbContext> options) : DbContext(
     public DbSet<RedeemCodeItem> RedeemCodes => Set<RedeemCodeItem>();
     public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
     public DbSet<FunnelEvent> FunnelEvents => Set<FunnelEvent>();
+    public DbSet<UserPasskey> UserPasskeys => Set<UserPasskey>();
+    public DbSet<AttachmentSession> AttachmentSessions => Set<AttachmentSession>();
+    public DbSet<StrategistSession> StrategistSessions => Set<StrategistSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -71,6 +74,23 @@ public class MbtiDbContext(DbContextOptions<MbtiDbContext> options) : DbContext(
         {
             entity.HasIndex(x => new { x.EventName, x.CreatedAt });
             entity.HasIndex(x => x.Channel);
+        });
+
+        modelBuilder.Entity<UserPasskey>(entity =>
+        {
+            entity.HasIndex(x => x.AccountKey).IsUnique();
+            entity.HasIndex(x => x.PrimaryVisitorToken);
+        });
+
+        modelBuilder.Entity<AttachmentSession>(entity =>
+        {
+            entity.HasIndex(x => x.ShareCode).IsUnique();
+            entity.HasIndex(x => x.VisitorToken);
+        });
+
+        modelBuilder.Entity<StrategistSession>(entity =>
+        {
+            entity.HasIndex(x => x.VisitorToken);
         });
     }
 }

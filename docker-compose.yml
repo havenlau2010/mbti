@@ -18,6 +18,9 @@ services:
       - Pricing__PersonalDeepReportCents=1290
       - Pricing__CoupleCompatibilityReportCents=690
       - Pricing__PersonalPlusCoupleBundleCents=1690
+      - Pricing__AttachmentDeepReportCents=990
+      - Pricing__AiStrategistPack20Cents=690
+      - Pricing__AllAccessPass30DaysCents=2490
     volumes:
       - ./data:/app/data
 

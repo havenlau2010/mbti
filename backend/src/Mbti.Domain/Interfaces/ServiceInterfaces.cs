@@ -62,6 +62,15 @@ public interface IPaymentGateway
 
 public record AiInsightReply(string Content, bool IsFallback, string ModelName);
 
+public record StrategistAnalysisResult(
+    string Subtext,
+    string GentleReply,
+    string BoundaryReply,
+    string PlayfulReply,
+    string ActionTip,
+    bool IsFallback,
+    string ModelName);
+
 public interface IAiInsightService
 {
     Task<AiInsightReply> GeneratePersonalLetterAsync(
@@ -82,5 +91,11 @@ public interface IAiInsightService
         AssessmentScores initiatorScores,
         AssessmentScores partnerScores,
         string question,
+        CancellationToken cancellationToken = default);
+
+    Task<StrategistAnalysisResult> AnalyzeChatScenarioAsync(
+        string myProfileSummary,
+        string opponentSummary,
+        string scenario,
         CancellationToken cancellationToken = default);
 }

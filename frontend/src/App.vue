@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
-import { BookOpen, ScrollText, Compass, LifeBuoy } from 'lucide-vue-next'
+import { BookOpen, ScrollText, Compass, LifeBuoy, MessageCircleHeart } from 'lucide-vue-next'
 import { api, type SiteConfig } from './api/client'
 import { captureChannelFromUrl } from './utils/tracking'
 import SupportTicketModal from './components/SupportTicketModal.vue'
@@ -58,12 +58,20 @@ onMounted(async () => {
             <span>荣格八维</span>
           </RouterLink>
           <RouterLink
+            to="/strategist"
+            class="flex items-center gap-1 rounded-full border border-[#E5C6C9] bg-[#FCF3F4] px-2.5 py-1.5 text-xs font-medium text-[#A3333C] transition hover:border-[#B23A43] sm:px-3.5"
+          >
+            <MessageCircleHeart class="h-3.5 w-3.5 text-[#B23A43]" />
+            <span class="hidden sm:inline">心镜军师</span>
+            <span class="sm:hidden">军师</span>
+          </RouterLink>
+          <RouterLink
             to="/records"
             class="flex items-center gap-1 rounded-full border border-[#E4DBCD] bg-[#FFFDF9] px-2.5 py-1.5 text-xs font-medium text-[#4A433B] transition hover:border-[#C04851]/45 hover:text-[#B23A43] sm:px-3.5"
           >
             <ScrollText class="h-3.5 w-3.5 text-[#B68D40]" />
-            <span class="hidden sm:inline">我的卷宗</span>
-            <span class="sm:hidden">卷宗</span>
+            <span class="hidden sm:inline">卷宗·星图</span>
+            <span class="sm:hidden">星图</span>
           </RouterLink>
         </nav>
       </div>

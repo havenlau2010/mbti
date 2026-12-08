@@ -28,7 +28,10 @@ public class SiteController(MbtiDbContext db, IConfiguration configuration) : Co
             {
                 personalCents = configuration.GetValue("Pricing:PersonalDeepReportCents", 1290),
                 coupleCents = configuration.GetValue("Pricing:CoupleCompatibilityReportCents", 690),
-                bundleCents = configuration.GetValue("Pricing:PersonalPlusCoupleBundleCents", 1690)
+                bundleCents = configuration.GetValue("Pricing:PersonalPlusCoupleBundleCents", 1690),
+                attachmentCents = configuration.GetValue("Pricing:AttachmentDeepReportCents", 990),
+                strategistPackCents = configuration.GetValue("Pricing:AiStrategistPack20Cents", 690),
+                pass30DaysCents = configuration.GetValue("Pricing:AllAccessPass30DaysCents", 2490)
             }
         });
     }

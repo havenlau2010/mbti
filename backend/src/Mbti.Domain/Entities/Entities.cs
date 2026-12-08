@@ -59,6 +59,7 @@ public class CompatibilityRecord
     public TestSession? PartnerSession { get; set; }
     public int OverallScore { get; set; }
     public string RelationArchetype { get; set; } = string.Empty;
+    public string? RelationTag { get; set; }
     public string SummaryJson { get; set; } = "{}";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? CompletedAt { get; set; }
@@ -126,5 +127,46 @@ public class FunnelEvent
     public string EventName { get; set; } = string.Empty;
     public string? Channel { get; set; }
     public string? TargetId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class UserPasskey
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string AccountKey { get; set; } = string.Empty;
+    public string Salt { get; set; } = string.Empty;
+    public string PinHash { get; set; } = string.Empty;
+    public string PrimaryVisitorToken { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset LastLoginAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class AttachmentSession
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string ShareCode { get; set; } = string.Empty;
+    public string VisitorToken { get; set; } = string.Empty;
+    public string? Nickname { get; set; }
+    public string AnswersJson { get; set; } = "[]";
+    public string AttachmentStyle { get; set; } = string.Empty;
+    public int AnxietyScore { get; set; }
+    public int AvoidanceScore { get; set; }
+    public string PrimaryLoveLanguage { get; set; } = string.Empty;
+    public string ScoresJson { get; set; } = "{}";
+    public string? LinkedMbtiShareCode { get; set; }
+    public string? Channel { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class StrategistSession
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string VisitorToken { get; set; } = string.Empty;
+    public string? MyProfileSummary { get; set; }
+    public string? OpponentLabel { get; set; }
+    public string? OpponentMbti { get; set; }
+    public string Scenario { get; set; } = string.Empty;
+    public string AnalysisJson { get; set; } = "{}";
+    public bool IsFallback { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

@@ -1,4 +1,5 @@
 using Mbti.Api.Contracts;
+using Mbti.Api.Services;
 using Mbti.Domain.Entities;
 using Mbti.Domain.Enums;
 using Mbti.Domain.Interfaces;
@@ -13,6 +14,7 @@ namespace Mbti.Api.Controllers;
 public class OrdersController(
     MbtiDbContext db,
     IPaymentGateway paymentGateway,
+    EntitlementService entitlements,
     IConfiguration configuration,
     IHostEnvironment environment) : ControllerBase
 {
@@ -20,28 +22,8 @@ public class OrdersController(
     public async Task<ActionResult<object>> GetVouchers(CancellationToken cancellationToken)
     {
         var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
-        var remaining = await CountRemainingCoupleVouchersAsync(visitorToken, cancellationToken);
+        var remaining = await entitlements.CountRemainingCoupleVouchersAsync(visitorToken, cancellationToken);
         return Ok(new { remainingCoupleVouchers = remaining });
-    }
-
-    private async Task<int> CountRemainingCoupleVouchersAsync(string visitorToken, CancellationToken cancellationToken)
-    {
-        var bundleCount = await db.Orders.AsNoTracking().CountAsync(
-            o => o.VisitorToken == visitorToken &&
-                 o.ProductType == ProductType.PersonalPlusCoupleBundle &&
-                 o.Status == OrderStatus.Paid,
-            cancellationToken);
-
-        if (bundleCount == 0) return 0;
-
-        var usedVouchers = await db.Orders.AsNoTracking().CountAsync(
-            o => o.VisitorToken == visitorToken &&
-                 o.ProductType == ProductType.CoupleCompatibilityReport &&
-                 o.Status == OrderStatus.Paid &&
-                 (o.PayChannel == PayChannel.BundleVoucher || o.OrderNo.StartsWith("MPV")),
-            cancellationToken);
-
-        return Math.Max(0, bundleCount * 2 - usedVouchers);
     }
 
     [HttpPost]
@@ -49,17 +31,23 @@ public class OrdersController(
         [FromBody] CreateOrderRequest request,
         CancellationToken cancellationToken)
     {
-        var targetCode = request.TargetId.Trim().ToUpperInvariant();
+        var rawTarget = string.IsNullOrWhiteSpace(request.TargetId) ? "ACCOUNT" : request.TargetId.Trim().ToUpperInvariant();
         var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
         var channel = ApiHelpers.NormalizeChannel(request.Channel);
-        var isPersonalProduct = request.ProductType is ProductType.PersonalDeepReport or ProductType.PersonalPlusCoupleBundle;
+        var isAccountLevel = request.ProductType is ProductType.AiStrategistPack20 or ProductType.AllAccessPass30Days;
+        var targetCode = isAccountLevel ? "ACCOUNT" : rawTarget;
 
-        if (isPersonalProduct)
+        if (request.ProductType is ProductType.PersonalDeepReport or ProductType.PersonalPlusCoupleBundle)
         {
             var exists = await db.TestSessions.AnyAsync(s => s.ShareCode == targetCode, cancellationToken);
             if (!exists) return NotFound(new { message = "测评记录不存在" });
         }
-        else
+        else if (request.ProductType == ProductType.AttachmentDeepReport)
+        {
+            var exists = await db.AttachmentSessions.AnyAsync(s => s.ShareCode == targetCode, cancellationToken);
+            if (!exists) return NotFound(new { message = "依恋测评记录不存在" });
+        }
+        else if (request.ProductType == ProductType.CoupleCompatibilityReport)
         {
             var compat = await db.CompatibilityRecords.FirstOrDefaultAsync(c => c.InviteCode == targetCode, cancellationToken);
             if (compat is null || compat.PartnerSessionId is null)
@@ -68,31 +56,40 @@ public class OrdersController(
             }
         }
 
-        var alreadyPaid = await db.Orders.FirstOrDefaultAsync(
-            o => (isPersonalProduct
-                    ? (o.ProductType == ProductType.PersonalDeepReport || o.ProductType == ProductType.PersonalPlusCoupleBundle)
-                    : o.ProductType == ProductType.CoupleCompatibilityReport) &&
-                 o.TargetId == targetCode &&
-                 o.Status == OrderStatus.Paid &&
-                 (!isPersonalProduct || o.VisitorToken == visitorToken),
-            cancellationToken);
-
-        if (alreadyPaid is not null)
+        if (!isAccountLevel)
         {
-            return Ok(new
+            bool alreadyUnlocked = request.ProductType switch
             {
-                orderNo = alreadyPaid.OrderNo,
-                status = alreadyPaid.Status,
-                amountCents = alreadyPaid.AmountCents,
-                recoveryPin = alreadyPaid.RecoveryPin,
-                alreadyUnlocked = true,
-                redeemedWithVoucher = false
-            });
+                ProductType.PersonalDeepReport or ProductType.PersonalPlusCoupleBundle
+                    => await entitlements.IsPersonalMbtiUnlockedAsync(targetCode, visitorToken, cancellationToken),
+                ProductType.AttachmentDeepReport
+                    => await entitlements.IsAttachmentUnlockedAsync(targetCode, visitorToken, cancellationToken),
+                ProductType.CoupleCompatibilityReport
+                    => await db.Orders.AsNoTracking().AnyAsync(
+                        o => o.ProductType == ProductType.CoupleCompatibilityReport &&
+                             o.TargetId == targetCode &&
+                             o.Status == OrderStatus.Paid,
+                        cancellationToken),
+                _ => false
+            };
+
+            if (alreadyUnlocked)
+            {
+                return Ok(new
+                {
+                    orderNo = "UNLOCKED",
+                    status = OrderStatus.Paid,
+                    amountCents = 0,
+                    recoveryPin = "通票/已购",
+                    alreadyUnlocked = true,
+                    redeemedWithVoucher = false
+                });
+            }
         }
 
         if (request.ProductType == ProductType.CoupleCompatibilityReport)
         {
-            var remainingVouchers = await CountRemainingCoupleVouchersAsync(visitorToken, cancellationToken);
+            var remainingVouchers = await entitlements.CountRemainingCoupleVouchersAsync(visitorToken, cancellationToken);
             if (remainingVouchers > 0)
             {
                 var voucherOrder = new Order
@@ -137,6 +134,9 @@ public class OrdersController(
         {
             ProductType.PersonalPlusCoupleBundle => configuration.GetValue("Pricing:PersonalPlusCoupleBundleCents", 1690),
             ProductType.CoupleCompatibilityReport => configuration.GetValue("Pricing:CoupleCompatibilityReportCents", 690),
+            ProductType.AttachmentDeepReport => configuration.GetValue("Pricing:AttachmentDeepReportCents", 990),
+            ProductType.AiStrategistPack20 => configuration.GetValue("Pricing:AiStrategistPack20Cents", 690),
+            ProductType.AllAccessPass30Days => configuration.GetValue("Pricing:AllAccessPass30DaysCents", 2490),
             _ => configuration.GetValue("Pricing:PersonalDeepReportCents", 1290)
         };
 
@@ -348,21 +348,6 @@ public class OrdersController(
 
         var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
         var channel = ApiHelpers.NormalizeChannel(request.Channel);
-        var isTargetPersonal = request.TargetProductType is ProductType.PersonalDeepReport or ProductType.PersonalPlusCoupleBundle;
-
-        if (isTargetPersonal)
-        {
-            var exists = await db.TestSessions.AnyAsync(s => s.ShareCode == targetCode, cancellationToken);
-            if (!exists) return NotFound(new { message = "测评记录不存在" });
-        }
-        else
-        {
-            var compat = await db.CompatibilityRecords.FirstOrDefaultAsync(c => c.InviteCode == targetCode, cancellationToken);
-            if (compat is null || compat.PartnerSessionId is null)
-            {
-                return BadRequest(new { message = "双人合盘尚未完成配对，请先完成好友配对" });
-            }
-        }
 
         var redeem = await db.RedeemCodes.FirstOrDefaultAsync(r => r.Code == rawCode, cancellationToken);
         if (redeem is null)
@@ -374,13 +359,49 @@ public class OrdersController(
             return BadRequest(new { message = "该兑换码已被核销使用" });
         }
 
-        if (isTargetPersonal && redeem.ProductType == ProductType.CoupleCompatibilityReport)
+        var isPassOrAccountCode = redeem.ProductType is ProductType.AllAccessPass30Days or ProductType.AiStrategistPack20;
+        if (!isPassOrAccountCode)
         {
-            return BadRequest(new { message = "该兑换码仅限用于解锁「双人合盘说明书」" });
+            var isTargetPersonalMbti = request.TargetProductType is ProductType.PersonalDeepReport or ProductType.PersonalPlusCoupleBundle;
+            var isTargetAttachment = request.TargetProductType == ProductType.AttachmentDeepReport;
+            var isTargetCouple = request.TargetProductType == ProductType.CoupleCompatibilityReport;
+
+            if (isTargetPersonalMbti && redeem.ProductType is not (ProductType.PersonalDeepReport or ProductType.PersonalPlusCoupleBundle))
+            {
+                return BadRequest(new { message = "该兑换码类型不匹配个人 MBTI 长卷" });
+            }
+            if (isTargetAttachment && redeem.ProductType != ProductType.AttachmentDeepReport)
+            {
+                return BadRequest(new { message = "该兑换码类型不匹配亲密依恋交叉卷" });
+            }
+            if (isTargetCouple && redeem.ProductType != ProductType.CoupleCompatibilityReport)
+            {
+                return BadRequest(new { message = "该兑换码类型不匹配双人合盘说明书" });
+            }
+            if (request.TargetProductType is ProductType.AiStrategistPack20 or ProductType.AllAccessPass30Days)
+            {
+                return BadRequest(new { message = "该兑换码不能用于兑换军师加油包或通票" });
+            }
         }
-        if (!isTargetPersonal && redeem.ProductType != ProductType.CoupleCompatibilityReport)
+
+        var finalTargetId = isPassOrAccountCode ? "ACCOUNT" : targetCode;
+        if (redeem.ProductType is ProductType.PersonalDeepReport or ProductType.PersonalPlusCoupleBundle)
         {
-            return BadRequest(new { message = "该兑换码仅限用于解锁「个人深度卷宗」" });
+            var exists = await db.TestSessions.AnyAsync(s => s.ShareCode == finalTargetId, cancellationToken);
+            if (!exists) return NotFound(new { message = "测评记录不存在" });
+        }
+        else if (redeem.ProductType == ProductType.AttachmentDeepReport)
+        {
+            var exists = await db.AttachmentSessions.AnyAsync(s => s.ShareCode == finalTargetId, cancellationToken);
+            if (!exists) return NotFound(new { message = "依恋测评记录不存在" });
+        }
+        else if (redeem.ProductType == ProductType.CoupleCompatibilityReport)
+        {
+            var compat = await db.CompatibilityRecords.FirstOrDefaultAsync(c => c.InviteCode == finalTargetId, cancellationToken);
+            if (compat is null || compat.PartnerSessionId is null)
+            {
+                return BadRequest(new { message = "双人合盘尚未完成配对，请先完成好友配对" });
+            }
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -389,7 +410,7 @@ public class OrdersController(
             OrderNo = $"MPR{DateTime.UtcNow:yyyyMMddHHmmss}{ApiHelpers.GenerateCode(4)}",
             VisitorToken = visitorToken,
             ProductType = redeem.ProductType,
-            TargetId = targetCode,
+            TargetId = finalTargetId,
             AmountCents = 0,
             Status = OrderStatus.Paid,
             PayChannel = PayChannel.RedeemCode,
@@ -401,7 +422,7 @@ public class OrdersController(
 
         redeem.IsUsed = true;
         redeem.UsedByVisitorToken = visitorToken;
-        redeem.UsedTargetId = targetCode;
+        redeem.UsedTargetId = finalTargetId;
         redeem.UsedOrderNo = order.OrderNo;
         redeem.UsedAt = now;
 
@@ -411,7 +432,7 @@ public class OrdersController(
             VisitorToken = visitorToken,
             EventName = "OrderPaid",
             Channel = channel,
-            TargetId = targetCode,
+            TargetId = finalTargetId,
             CreatedAt = now
         });
 

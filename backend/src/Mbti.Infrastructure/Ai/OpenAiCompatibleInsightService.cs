@@ -99,6 +99,135 @@ public class OpenAiCompatibleInsightService(
             "mindprism-rule-coach");
     }
 
+    public async Task<StrategistAnalysisResult> AnalyzeChatScenarioAsync(
+        string myProfileSummary,
+        string opponentSummary,
+        string scenario,
+        CancellationToken cancellationToken = default)
+    {
+        var prompt = $$"""
+            你是「心镜军师」——精通 MBTI 荣格八维、亲密依恋与高情商微信沟通的实战参谋。
+            我方画像：{{myProfileSummary}}
+            对方画像：{{opponentSummary}}
+            聊天记录 / 冲突场景：{{scenario}}
+
+            请严格只输出一个合法 JSON 对象（不要加 ```json 代码块），包含以下 5 个中文字符串字段：
+            {
+              "subtext": "60-120字：精准拆解对方这句话背后的真实心理防御、潜台词与情绪需求",
+              "gentleReply": "30-80字：可直接复制发送微信的【温柔共情版】回复",
+              "boundaryReply": "30-80字：可直接复制发送微信的【清醒边界版】回复（不卑不亢护住底线）",
+              "playfulReply": "30-80字：可直接复制发送微信的【松弛拉扯版】回复（带点幽默化解僵局）",
+              "actionTip": "30-60字：发完消息后接下来最关键的一个动作提醒"
+            }
+            """;
+
+        var remote = await TryCallOpenAiAsync(prompt, cancellationToken);
+        if (remote is not null)
+        {
+            var parsed = TryParseStrategistJson(remote, Model);
+            if (parsed is not null)
+            {
+                return parsed;
+            }
+        }
+
+        return BuildFallbackStrategistResult(myProfileSummary, opponentSummary, scenario);
+    }
+
+    private static StrategistAnalysisResult? TryParseStrategistJson(string raw, string model)
+    {
+        try
+        {
+            var start = raw.IndexOf('{');
+            var end = raw.LastIndexOf('}');
+            if (start < 0 || end <= start) return null;
+            var json = raw[start..(end + 1)];
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            var subtext = root.TryGetProperty("subtext", out var s) ? s.GetString() : null;
+            var gentle = root.TryGetProperty("gentleReply", out var g) ? g.GetString() : null;
+            var boundary = root.TryGetProperty("boundaryReply", out var b) ? b.GetString() : null;
+            var playful = root.TryGetProperty("playfulReply", out var p) ? p.GetString() : null;
+            var tip = root.TryGetProperty("actionTip", out var a) ? a.GetString() : null;
+
+            if (string.IsNullOrWhiteSpace(subtext) ||
+                string.IsNullOrWhiteSpace(gentle) ||
+                string.IsNullOrWhiteSpace(boundary) ||
+                string.IsNullOrWhiteSpace(playful))
+            {
+                return null;
+            }
+
+            return new StrategistAnalysisResult(
+                subtext.Trim(),
+                gentle.Trim(),
+                boundary.Trim(),
+                playful.Trim(),
+                string.IsNullOrWhiteSpace(tip) ? "发出后先放下手机 15 分钟，把节奏主动权留给自己。" : tip.Trim(),
+                false,
+                model);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static StrategistAnalysisResult BuildFallbackStrategistResult(
+        string myProfileSummary,
+        string opponentSummary,
+        string scenario)
+    {
+        var s = scenario.Trim();
+        var opp = string.IsNullOrWhiteSpace(opponentSummary) ? "对方" : opponentSummary;
+
+        if (s.Contains("加班") || s.Contains("领导") || s.Contains("老板") || s.Contains("同事") || s.Contains("甩锅") || s.Contains("汇报"))
+        {
+            return new StrategistAnalysisResult(
+                $"结合{opp}的处事频道，这段话本质是在「向上或向外转移压力与责任边界」。对方当下更关心结果是否可控、谁能兜底，而不是针对你个人。",
+                "收到，我先梳理一下手头现有任务的优先级，预计半小时后把可落地的排期和时间节点发您确认。",
+                "明白您的需求。目前我手头正在推进的 A 项目今天必须交付，如果这项需要优先插队，您看 A 项目的节点方便顺延到明早吗？",
+                "收到指令！我先把最核心的那 80% 骨架搭出来给您过目，细节部分咱们边跑边校准，保证不掉链子~",
+                "发完后同步把关键分工和时间点留一段文字在群里或备忘录，避免口头承诺后续扯皮。",
+                true,
+                "mindprism-rule-coach");
+        }
+
+        if (s.Contains("已读") || s.Contains("没回") || s.Contains("冷") || s.Contains("敷衍") || s.Contains("忙"))
+        {
+            return new StrategistAnalysisResult(
+                $"结合{opp}的心理状态，沉默或回复变短通常出于「高负荷电量耗尽」或「回避潜在情绪追责」。此时若连续追问，极易触发对方的防御退缩开关。",
+                "看你今天应该忙坏了，先忙完手头的事早点休息呀，等你电量回满咱们再慢慢聊~",
+                "感觉你这两天节奏挺满的，我先去忙自己的事了，等你方便聊的时候再找我就好。",
+                "捕捉到一只电量告急选手！给你投喂一个虚拟抱抱，今天先批准你离线充电，明天见~",
+                "发送后切忌再发第二条补充消息，去专注做一件自己的事，把空间感还给关系。",
+                true,
+                "mindprism-rule-coach");
+        }
+
+        if (s.Contains("生气") || s.Contains("吵") || s.Contains("委屈") || s.Contains("算了") || s.Contains("随便"))
+        {
+            return new StrategistAnalysisResult(
+                $"当{opp}说出这类带刺或退缩的话时，表层是在推开你，底层潜台词往往是「我此刻感到不被理解，但我不知道怎么体面地要一个台阶」。",
+                "我刚刚仔细想了想，刚才语气确实太急了，让你觉得委屈不是我的本意。抱抱你，等你气消一点我带你去吃点喜欢的？",
+                "我非常在意你的感受，但也不希望咱们用冷话互相消耗。我们各自冷静 20 分钟，晚点心平气和把这件事说开。",
+                "警报解除！本回合我申请主动交出投降小白旗，申请用一杯热奶茶换一个重新对话的机会~",
+                "在对方情绪峰值时先接住情绪、暂缓讲道理，等对方语气软下来再复盘具体细节。",
+                true,
+                "mindprism-rule-coach");
+        }
+
+        return new StrategistAnalysisResult(
+            $"从{opp}与我方（{myProfileSummary}）的互动结构来看，对方这句话带着试探与自我保护的双重意味——既想确认你的真实态度，又不想让自己显得过于被动。",
+            "听你这么说我挺有共鸣的，其实我也很看重咱们之间的默契，今晚方便的话我们可以展开聊聊你的想法。",
+            "明白你的意思了。这件事我也有自己的考量和节奏，我希望我们能把各自的期待坦诚对齐后再做决定。",
+            "哇，你这个角度还挺戳中我的！先卖个关子，留到咱们下次见面当面揭晓答案怎么样？",
+            "回复保持简短留白，观察对方下一句的投入度，再决定是否推进更深的话题。",
+            true,
+            "mindprism-rule-coach");
+    }
+
     private async Task<string?> TryCallOpenAiAsync(string userPrompt, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(ApiKey))

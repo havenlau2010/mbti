@@ -11,6 +11,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Mbti.Api.Controllers;
 
+public record UpdateRelationTagRequest(string? RelationTag);
+
 [ApiController]
 [Route("api/compatibility")]
 public class CompatibilityController(
@@ -343,5 +345,25 @@ public class CompatibilityController(
             item = new AiFollowUpItemDto(item.Id, item.Question, item.Answer, item.IsFallback, item.CreatedAt),
             remainingQuestions = Math.Max(0, MaxCoupleAiFollowUps - (usedCount + 1))
         });
+    }
+
+    [HttpPatch("{inviteCode}/tag")]
+    public async Task<ActionResult<object>> UpdateRelationTag(
+        string inviteCode,
+        [FromBody] UpdateRelationTagRequest request,
+        CancellationToken cancellationToken)
+    {
+        var inv = inviteCode.Trim().ToUpperInvariant();
+        var record = await db.CompatibilityRecords.FirstOrDefaultAsync(c => c.InviteCode == inv, cancellationToken);
+        if (record is null)
+        {
+            return NotFound(new { message = "未找到该合盘记录" });
+        }
+
+        var raw = request.RelationTag?.Trim();
+        record.RelationTag = string.IsNullOrWhiteSpace(raw) ? null : raw[..Math.Min(raw.Length, 16)];
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { inviteCode = record.InviteCode, relationTag = record.RelationTag });
     }
 }

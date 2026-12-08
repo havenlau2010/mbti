@@ -4,7 +4,10 @@ public enum ProductType
 {
     PersonalDeepReport = 1,
     CoupleCompatibilityReport = 2,
-    PersonalPlusCoupleBundle = 3
+    PersonalPlusCoupleBundle = 3,
+    AttachmentDeepReport = 4,
+    AiStrategistPack20 = 5,
+    AllAccessPass30Days = 6
 }
 
 public enum OrderStatus

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Mbti.Api.Services;
 using Mbti.Application.Services;
 using Mbti.Domain.Interfaces;
 using Mbti.Infrastructure.Ai;
@@ -27,6 +28,7 @@ builder.Services.AddDbContext<MbtiDbContext>(options =>
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<PsychometricScoringService>();
 builder.Services.AddSingleton<IReportGenerator, TemplateReportGenerator>();
+builder.Services.AddScoped<EntitlementService>();
 builder.Services.AddScoped<IAiInsightService, OpenAiCompatibleInsightService>();
 
 var paymentProvider = builder.Configuration["Payment:Provider"] ?? "Mock";
@@ -114,9 +116,53 @@ using (var scope = app.Services.CreateScope())
         );
         CREATE INDEX IF NOT EXISTS IX_FunnelEvents_EventName_CreatedAt ON FunnelEvents (EventName, CreatedAt);
         CREATE INDEX IF NOT EXISTS IX_FunnelEvents_Channel ON FunnelEvents (Channel);
+
+        CREATE TABLE IF NOT EXISTS UserPasskeys (
+            Id TEXT NOT NULL CONSTRAINT PK_UserPasskeys PRIMARY KEY,
+            AccountKey TEXT NOT NULL,
+            Salt TEXT NOT NULL,
+            PinHash TEXT NOT NULL,
+            PrimaryVisitorToken TEXT NOT NULL,
+            CreatedAt TEXT NOT NULL,
+            LastLoginAt TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS IX_UserPasskeys_AccountKey ON UserPasskeys (AccountKey);
+        CREATE INDEX IF NOT EXISTS IX_UserPasskeys_PrimaryVisitorToken ON UserPasskeys (PrimaryVisitorToken);
+
+        CREATE TABLE IF NOT EXISTS AttachmentSessions (
+            Id TEXT NOT NULL CONSTRAINT PK_AttachmentSessions PRIMARY KEY,
+            ShareCode TEXT NOT NULL,
+            VisitorToken TEXT NOT NULL,
+            Nickname TEXT NULL,
+            AnswersJson TEXT NOT NULL,
+            AttachmentStyle TEXT NOT NULL,
+            AnxietyScore INTEGER NOT NULL,
+            AvoidanceScore INTEGER NOT NULL,
+            PrimaryLoveLanguage TEXT NOT NULL,
+            ScoresJson TEXT NOT NULL,
+            LinkedMbtiShareCode TEXT NULL,
+            Channel TEXT NULL,
+            CreatedAt TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS IX_AttachmentSessions_ShareCode ON AttachmentSessions (ShareCode);
+        CREATE INDEX IF NOT EXISTS IX_AttachmentSessions_VisitorToken ON AttachmentSessions (VisitorToken);
+
+        CREATE TABLE IF NOT EXISTS StrategistSessions (
+            Id TEXT NOT NULL CONSTRAINT PK_StrategistSessions PRIMARY KEY,
+            VisitorToken TEXT NOT NULL,
+            MyProfileSummary TEXT NULL,
+            OpponentLabel TEXT NULL,
+            OpponentMbti TEXT NULL,
+            Scenario TEXT NOT NULL,
+            AnalysisJson TEXT NOT NULL,
+            IsFallback INTEGER NOT NULL,
+            CreatedAt TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS IX_StrategistSessions_VisitorToken ON StrategistSessions (VisitorToken);
         """);
     await EnsureColumnExistsAsync(db, "TestSessions", "Channel", "TEXT");
     await EnsureColumnExistsAsync(db, "Orders", "Channel", "TEXT");
+    await EnsureColumnExistsAsync(db, "CompatibilityRecords", "RelationTag", "TEXT");
     await QuestionnaireSeeder.SeedAsync(db);
 }
 

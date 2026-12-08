@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, Clock, Users, Compass } from 'lucide-vue-next'
-import { api, type QuestionnaireSummary } from '../api/client'
+import { ArrowRight, Clock, Users, Compass, HeartHandshake, MessageCircleHeart } from 'lucide-vue-next'
+import { api, type DailyMindCard, type QuestionnaireSummary } from '../api/client'
 import { trackFunnelEvent } from '../utils/tracking'
+import DailyCardWidget from '../components/DailyCardWidget.vue'
 
 const router = useRouter()
 const questionnaires = ref<QuestionnaireSummary[]>([])
@@ -15,6 +16,7 @@ const quickPairA = ref('')
 const quickPairB = ref('')
 const pairLoading = ref(false)
 const pairError = ref('')
+const dailyCard = ref<DailyMindCard | null>(null)
 
 const showcaseTypes = [
   { code: 'INFJ', title: '灵魂引路人', style: 'bg-[#E7F2EE] text-[#2D6659] border-[#CBE1DA]' },
@@ -29,6 +31,13 @@ onMounted(async () => {
   trackFunnelEvent('HomeView')
   try {
     questionnaires.value = await api.getQuestionnaires()
+    api.getMyRecords()
+      .then((res) => {
+        if (res.assessments.length > 0 || (res.attachmentSessions && res.attachmentSessions.length > 0)) {
+          dailyCard.value = res.dailyCard || null
+        }
+      })
+      .catch(() => {})
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : '无法连接后端服务'
   } finally {
@@ -197,6 +206,58 @@ async function handleDirectPair() {
             <ArrowRight class="h-4 w-4 transition group-hover:translate-x-0.5" />
           </button>
         </div>
+      </div>
+    </section>
+
+    <!-- 东方每日心镜签（有历史测评时展示） -->
+    <section v-if="dailyCard" class="mt-7">
+      <DailyCardWidget :card="dailyCard" />
+    </section>
+
+    <!-- V1.5 进阶矩阵：亲密依恋 × 爱的五种语言 & 心镜军师 -->
+    <section class="mt-7 grid gap-5 sm:grid-cols-2">
+      <div class="rounded-2xl border border-[#EAD4D6] bg-gradient-to-br from-[#FDF6F6] to-[#FFFDF9] p-5 sm:p-6">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-[#B23A43]">卷叁 · 情感深度量表</span>
+          <span class="rounded-full border border-[#E5C6C9] bg-[#FCF3F4] px-2.5 py-0.5 text-[10px] font-bold text-[#A3333C]">可联动 MBTI</span>
+        </div>
+        <h3 class="font-serif-cn mt-2 flex items-center gap-2 text-base font-bold text-[#26231E]">
+          <HeartHandshake class="h-4 w-4 text-[#B23A43]" />
+          <span>亲密依恋类型 × 爱的五种语言</span>
+        </h3>
+        <p class="mt-1.5 text-xs leading-relaxed text-[#6E665C]">
+          24 问看清你在关系里的焦虑/回避本能与核心被爱频道，自动交叉 MBTI 人格生成爱情说明书。
+        </p>
+        <button
+          type="button"
+          class="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#B23A43] py-2.5 text-xs font-semibold text-white hover:bg-[#992F37]"
+          @click="router.push('/attachment/quiz')"
+        >
+          <span>开始 24 问依恋测试</span>
+          <ArrowRight class="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div class="gold-card rounded-2xl p-5 sm:p-6">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-[#8C6223]">高频实用工具 · 赠 2 次免费</span>
+          <span class="rounded-full border border-[#DFC9A3] bg-[#FFFDF9] px-2.5 py-0.5 text-[10px] font-bold text-[#8C6223]">潜台词翻译</span>
+        </div>
+        <h3 class="font-serif-cn mt-2 flex items-center gap-2 text-base font-bold text-[#26231E]">
+          <MessageCircleHeart class="h-4 w-4 text-[#B68D40]" />
+          <span>心镜军师 · AI 高情商回话器</span>
+        </h3>
+        <p class="mt-1.5 text-xs leading-relaxed text-[#6E665C]">
+          粘贴微信聊天记录或冷战僵局，结合双方人格底色一键拆解潜台词，给出温柔/边界/拉扯 3 套现成回复。
+        </p>
+        <button
+          type="button"
+          class="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#26231E] py-2.5 text-xs font-semibold text-[#F7E7CE] hover:bg-[#3A352E]"
+          @click="router.push('/strategist')"
+        >
+          <span>打开心镜军师</span>
+          <ArrowRight class="h-3.5 w-3.5" />
+        </button>
       </div>
     </section>
 

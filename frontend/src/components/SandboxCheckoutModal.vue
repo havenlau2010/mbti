@@ -48,6 +48,9 @@ const effectiveProductType = computed<ProductTypeCode>(() => {
   if (props.productType === 'PersonalDeepReport' && selectedPlan.value === 'bundle') {
     return 'PersonalPlusCoupleBundle'
   }
+  if ((props.productType === 'AttachmentDeepReport' || props.productType === 'AiStrategistPack20') && selectedPlan.value === 'bundle') {
+    return 'AllAccessPass30Days'
+  }
   return props.productType
 })
 
@@ -57,6 +60,9 @@ const effectiveAmountCents = computed(() => {
   }
   if (props.productType === 'PersonalDeepReport' && selectedPlan.value === 'bundle') {
     return props.bundleAmountCents ?? 1690
+  }
+  if ((props.productType === 'AttachmentDeepReport' || props.productType === 'AiStrategistPack20') && selectedPlan.value === 'bundle') {
+    return 2490
   }
   return props.amountCents
 })
@@ -265,6 +271,40 @@ async function copyOrderCredentials() {
                 <div class="font-serif-cn text-lg font-bold text-[#26231E]">{{ formatYuan(amountCents) }}</div>
               </div>
               <div class="mt-1 text-[11px] text-[#7A7166]">一次买断 · 永久留存可阅</div>
+            </button>
+          </div>
+
+          <!-- 依恋交叉卷或军师包：提供单买 vs ¥24.9 30天全享通票切换 -->
+          <div v-else-if="productType === 'AttachmentDeepReport' || productType === 'AiStrategistPack20'" class="mt-4 space-y-2.5">
+            <button
+              type="button"
+              class="relative w-full rounded-2xl border p-3.5 text-left transition"
+              :class="selectedPlan === 'bundle' ? 'gold-card border-[#C79F52] ring-1 ring-[#C79F52]' : 'border-[#E7DFD2] bg-[#FAF7F2] hover:bg-[#FFFDF9]'"
+              @click="selectedPlan = 'bundle'"
+            >
+              <span class="absolute -top-2.5 right-3 rounded-full bg-[#B23A43] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
+                超值推荐 · 30 天全享通票
+              </span>
+              <div class="flex items-baseline justify-between gap-2">
+                <div class="font-serif-cn text-sm font-bold text-[#26231E]">30 天心镜全享通票</div>
+                <div class="font-serif-cn text-xl font-bold text-[#B23A43]">¥24.9</div>
+              </div>
+              <div class="mt-1 text-[11px] text-[#6E665C]">
+                30 天内免费解锁个人 MBTI + 亲密依恋双卷 + 赠 3 张合盘券 + 60 次 AI 军师（不自动续费）
+              </div>
+            </button>
+
+            <button
+              type="button"
+              class="w-full rounded-2xl border p-3.5 text-left transition"
+              :class="selectedPlan === 'single' ? 'border-[#3B7A6B] bg-[#EEF6F3]' : 'border-[#E7DFD2] bg-[#FAF7F2] hover:bg-[#FFFDF9]'"
+              @click="selectedPlan = 'single'"
+            >
+              <div class="flex items-baseline justify-between gap-2">
+                <div class="font-serif-cn text-sm font-bold text-[#26231E]">{{ title }}</div>
+                <div class="font-serif-cn text-lg font-bold text-[#26231E]">{{ formatYuan(amountCents) }}</div>
+              </div>
+              <div class="mt-1 text-[11px] text-[#7A7166]">单次买断 · 永久有效</div>
             </button>
           </div>
 

@@ -144,6 +144,89 @@ export type ProductTypeCode =
   | 'PersonalDeepReport'
   | 'CoupleCompatibilityReport'
   | 'PersonalPlusCoupleBundle'
+  | 'AttachmentDeepReport'
+  | 'AiStrategistPack20'
+  | 'AllAccessPass30Days'
+
+export interface LoveLanguageScore {
+  code: string
+  name: string
+  percent: number
+  description: string
+}
+
+export interface AttachmentScores {
+  anxietyScore: number
+  avoidanceScore: number
+  styleCode: string
+  styleName: string
+  styleSubtitle: string
+  loveLanguages: LoveLanguageScore[]
+}
+
+export interface AttachmentReportPreview {
+  shareCode: string
+  nickname?: string | null
+  createdAt: string
+  isUnlocked: boolean
+  unlockPriceCents: number
+  passPriceCents: number
+  linkedMbtiCode?: string | null
+  linkedMbtiShareCode?: string | null
+  scores: AttachmentScores
+  freeSummary: string
+  freeHighlights: string[]
+  lockedChapters: ReportChapterPreview[]
+  fullReport?: {
+    crossHeadline: string
+    chapters: ReportChapterContent[]
+  } | null
+}
+
+export interface DailyMindCard {
+  dateLabel: string
+  typeBadge: string
+  headline: string
+  suitable: string
+  avoid: string
+  prescription: string
+  quote: string
+}
+
+export interface StrategistAnalysis {
+  subtext: string
+  gentleReply: string
+  boundaryReply: string
+  playfulReply: string
+  actionTip: string
+  isFallback: boolean
+  modelName: string
+}
+
+export interface StrategistState {
+  myProfileSummary: string
+  hasActivePass: boolean
+  passExpiresAt?: string | null
+  quotaTotal: number
+  quotaUsed: number
+  quotaRemaining: number
+  packPriceCents: number
+  passPriceCents: number
+  friends: {
+    inviteCode: string
+    label: string
+    mbti: string
+    relationTag: string
+  }[]
+  history: {
+    id: string
+    opponentLabel?: string | null
+    opponentMbti?: string | null
+    scenario: string
+    analysis?: StrategistAnalysis | null
+    createdAt: string
+  }[]
+}
 
 export interface AiFollowUpItem {
   id: string
@@ -178,10 +261,38 @@ export interface MyRecordsResponse {
     isUnlocked: boolean
     initiatorLabel: string
     partnerLabel?: string | null
+    otherTypeCode?: string | null
+    relationTag?: string | null
     overallScore: number
     relationArchetype: string
     createdAt: string
   }[]
+  attachmentSessions?: {
+    shareCode: string
+    nickname?: string | null
+    attachmentStyle: string
+    styleName: string
+    anxietyScore: number
+    avoidanceScore: number
+    primaryLoveLanguage: string
+    isUnlocked: boolean
+    createdAt: string
+  }[]
+  constellation?: {
+    litTypes: { typeCode: string; count: number }[]
+    litCount: number
+    totalTypes: number
+    missingRecommended: string[]
+    completedFriendsCount: number
+  }
+  dailyCard?: DailyMindCard
+  entitlements?: {
+    hasActivePass: boolean
+    passExpiresAt?: string | null
+    remainingCoupleVouchers: number
+    strategistRemaining: number
+    boundAccountKey?: string | null
+  }
   orders: {
     orderNo: string
     productType: ProductTypeCode
@@ -235,6 +346,9 @@ export interface SiteConfig {
     personalCents: number
     coupleCents: number
     bundleCents: number
+    attachmentCents?: number
+    strategistPackCents?: number
+    pass30DaysCents?: number
   }
 }
 
@@ -349,6 +463,12 @@ export function getVisitorToken(): string {
     localStorage.setItem(VISITOR_TOKEN_KEY, token)
   }
   return token
+}
+
+export function setVisitorToken(token: string): void {
+  if (token && token.trim()) {
+    localStorage.setItem(VISITOR_TOKEN_KEY, token.trim())
+  }
 }
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
@@ -515,5 +635,55 @@ export const api = {
       method: 'POST',
       headers: { 'X-Admin-Key': adminKey },
       body: JSON.stringify({ adminNote })
-    })
+    }),
+  getPasskeyMe: () =>
+    request<{ isBound: boolean; accountKey?: string | null; lastLoginAt?: string | null }>('/api/passkey/me'),
+  bindPasskey: (accountKey: string, pin: string) =>
+    request<{ primaryVisitorToken: string; accountKey: string; mergedCount: number; message: string }>(
+      '/api/passkey/bind',
+      { method: 'POST', body: JSON.stringify({ accountKey, pin }) }
+    ),
+  loginPasskey: (accountKey: string, pin: string) =>
+    request<{ primaryVisitorToken: string; accountKey: string; mergedCount: number; message: string }>(
+      '/api/passkey/login',
+      { method: 'POST', body: JSON.stringify({ accountKey, pin }) }
+    ),
+  updateRelationTag: (inviteCode: string, relationTag?: string | null) =>
+    request<{ inviteCode: string; relationTag?: string | null }>(
+      `/api/compatibility/${encodeURIComponent(inviteCode)}/tag`,
+      { method: 'PATCH', body: JSON.stringify({ relationTag }) }
+    ),
+  getAttachmentQuestions: () =>
+    request<{
+      code: string
+      title: string
+      subtitle: string
+      estimatedMinutes: number
+      questionCount: number
+      questions: { id: number; tag: string; prompt: string }[]
+    }>('/api/attachment/questions'),
+  submitAttachment: (payload: {
+    nickname?: string
+    channel?: string
+    answers: { questionId: number; value: number }[]
+  }) =>
+    request<{ shareCode: string; report: AttachmentReportPreview }>(
+      '/api/attachment/submit',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  getAttachmentReport: (shareCode: string) =>
+    request<AttachmentReportPreview>(`/api/attachment/${encodeURIComponent(shareCode)}`),
+  getStrategistState: () => request<StrategistState>('/api/strategist/state'),
+  analyzeChatScenario: (payload: { scenario: string; opponentLabel?: string; opponentMbti?: string }) =>
+    request<{
+      item: {
+        id: string
+        opponentLabel?: string | null
+        opponentMbti?: string | null
+        scenario: string
+        analysis: StrategistAnalysis
+        createdAt: string
+      }
+      quotaRemaining: number
+    }>('/api/strategist/analyze', { method: 'POST', body: JSON.stringify(payload) })
 }

@@ -9,6 +9,9 @@ import TypesEncyclopediaView from '../views/TypesEncyclopediaView.vue'
 import TypeDetailView from '../views/TypeDetailView.vue'
 import FunctionsEncyclopediaView from '../views/FunctionsEncyclopediaView.vue'
 import AdminDashboardView from '../views/AdminDashboardView.vue'
+import AttachmentQuizView from '../views/AttachmentQuizView.vue'
+import AttachmentResultView from '../views/AttachmentResultView.vue'
+import StrategistView from '../views/StrategistView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -23,6 +26,9 @@ const router = createRouter({
     { path: '/types', name: 'types', component: TypesEncyclopediaView },
     { path: '/types/:typeCode', name: 'type-detail', component: TypeDetailView },
     { path: '/functions', name: 'functions', component: FunctionsEncyclopediaView },
+    { path: '/attachment/quiz', name: 'attachment-quiz', component: AttachmentQuizView },
+    { path: '/attachment/result/:shareCode', name: 'attachment-result', component: AttachmentResultView },
+    { path: '/strategist', name: 'strategist', component: StrategistView },
     { path: '/admin', name: 'admin', component: AdminDashboardView }
   ]
 })

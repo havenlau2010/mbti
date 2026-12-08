@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Mbti.Api.Contracts;
+using Mbti.Api.Services;
 using Mbti.Application.Services;
 using Mbti.Domain.Entities;
 using Mbti.Domain.Enums;
@@ -52,6 +53,7 @@ public class AssessmentsController(
     PsychometricScoringService scoringService,
     IReportGenerator reportGenerator,
     IAiInsightService aiInsightService,
+    EntitlementService entitlements,
     IConfiguration configuration) : ControllerBase
 {
     private const string PersonalLetterMarker = "__PERSONAL_LETTER__";
@@ -186,12 +188,7 @@ public class AssessmentsController(
         preview.BundlePriceCents = BundlePriceCents;
         var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
 
-        var isPaid = await db.Orders.AsNoTracking().AnyAsync(
-            o => (o.ProductType == ProductType.PersonalDeepReport || o.ProductType == ProductType.PersonalPlusCoupleBundle) &&
-                 o.TargetId == session.ShareCode &&
-                 o.Status == OrderStatus.Paid &&
-                 o.VisitorToken == visitorToken,
-            cancellationToken);
+        var isPaid = await entitlements.IsPersonalMbtiUnlockedAsync(session.ShareCode, visitorToken, cancellationToken);
 
         if (isPaid)
         {
@@ -203,9 +200,10 @@ public class AssessmentsController(
     }
 
     [HttpGet("my")]
-    public async Task<ActionResult<MyRecordsResponse>> GetMyRecords(CancellationToken cancellationToken)
+    public async Task<ActionResult<object>> GetMyRecords(CancellationToken cancellationToken)
     {
         var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
+        var ent = await entitlements.GetSnapshotAsync(visitorToken, cancellationToken);
 
         var paidPersonalTargets = await db.Orders.AsNoTracking()
             .Where(o => (o.ProductType == ProductType.PersonalDeepReport || o.ProductType == ProductType.PersonalPlusCoupleBundle) &&
@@ -219,8 +217,16 @@ public class AssessmentsController(
             .Select(o => o.TargetId)
             .ToListAsync(cancellationToken);
 
+        var paidAttachmentTargets = await db.Orders.AsNoTracking()
+            .Where(o => o.ProductType == ProductType.AttachmentDeepReport &&
+                        o.Status == OrderStatus.Paid &&
+                        o.VisitorToken == visitorToken)
+            .Select(o => o.TargetId)
+            .ToListAsync(cancellationToken);
+
         var paidPersonalSet = paidPersonalTargets.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var paidCompatSet = paidCompatTargets.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var paidAttachmentSet = paidAttachmentTargets.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var sessions = await db.TestSessions.AsNoTracking()
             .Where(s => s.VisitorToken == visitorToken)
@@ -238,7 +244,7 @@ public class AssessmentsController(
                 $"{s.ResultType}-{s.IdentityVariant}",
                 profile.Title,
                 profile.Group,
-                paidPersonalSet.Contains(s.ShareCode),
+                ent.HasActivePass || paidPersonalSet.Contains(s.ShareCode),
                 s.CreatedAt);
         }).ToList();
 
@@ -248,18 +254,88 @@ public class AssessmentsController(
             .Include(c => c.PartnerSession)
             .Where(c => sessionIds.Contains(c.InitiatorSessionId) || (c.PartnerSessionId != null && sessionIds.Contains(c.PartnerSessionId.Value)))
             .OrderByDescending(c => c.CreatedAt)
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+        var compatItems = compatList.Select(c =>
+        {
+            var partnerSide = sessionIds.Contains(c.InitiatorSessionId) ? c.PartnerSession : c.InitiatorSession;
+            return new
+            {
+                inviteCode = c.InviteCode,
+                isCompleted = c.PartnerSessionId is not null,
+                isUnlocked = paidCompatSet.Contains(c.InviteCode),
+                initiatorLabel = c.InitiatorSession is null ? "-" : $"{(string.IsNullOrWhiteSpace(c.InitiatorSession.Nickname) ? c.InitiatorSession.ResultType : c.InitiatorSession.Nickname)} ({c.InitiatorSession.ResultType})",
+                partnerLabel = c.PartnerSession is null ? null : $"{(string.IsNullOrWhiteSpace(c.PartnerSession.Nickname) ? c.PartnerSession.ResultType : c.PartnerSession.Nickname)} ({c.PartnerSession.ResultType})",
+                otherTypeCode = partnerSide?.ResultType,
+                relationTag = c.RelationTag,
+                overallScore = c.OverallScore,
+                relationArchetype = c.RelationArchetype,
+                createdAt = c.CreatedAt
+            };
+        }).ToList();
+
+        var attachmentList = await db.AttachmentSessions.AsNoTracking()
+            .Where(a => a.VisitorToken == visitorToken)
+            .OrderByDescending(a => a.CreatedAt)
             .Take(20)
             .ToListAsync(cancellationToken);
 
-        var compatItems = compatList.Select(c => new MyCompatibilityItemDto(
-            c.InviteCode,
-            c.PartnerSessionId is not null,
-            paidCompatSet.Contains(c.InviteCode),
-            c.InitiatorSession is null ? "-" : $"{(string.IsNullOrWhiteSpace(c.InitiatorSession.Nickname) ? c.InitiatorSession.ResultType : c.InitiatorSession.Nickname)} ({c.InitiatorSession.ResultType})",
-            c.PartnerSession is null ? null : $"{(string.IsNullOrWhiteSpace(c.PartnerSession.Nickname) ? c.PartnerSession.ResultType : c.PartnerSession.Nickname)} ({c.PartnerSession.ResultType})",
-            c.OverallScore,
-            c.RelationArchetype,
-            c.CreatedAt)).ToList();
+        var attachmentItems = attachmentList.Select(a => new
+        {
+            shareCode = a.ShareCode,
+            nickname = a.Nickname,
+            attachmentStyle = a.AttachmentStyle,
+            styleName = a.AttachmentStyle switch
+            {
+                "Secure" => "安全依恋型",
+                "Anxious" => "焦虑痴迷型",
+                "Avoidant" => "疏离回避型",
+                _ => "恐惧回避型"
+            },
+            anxietyScore = a.AnxietyScore,
+            avoidanceScore = a.AvoidanceScore,
+            primaryLoveLanguage = a.PrimaryLoveLanguage,
+            isUnlocked = ent.HasActivePass || paidAttachmentSet.Contains(a.ShareCode),
+            createdAt = a.CreatedAt
+        }).ToList();
+
+        // 计算 16 型好友收集星图（包含自己已测 + 好友合盘点亮）
+        var litTypeCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in sessions)
+        {
+            litTypeCounts[s.ResultType] = litTypeCounts.GetValueOrDefault(s.ResultType, 0) + 1;
+        }
+        foreach (var c in compatList.Where(x => x.PartnerSessionId is not null))
+        {
+            var other = sessionIds.Contains(c.InitiatorSessionId) ? c.PartnerSession : c.InitiatorSession;
+            if (other is not null && !string.IsNullOrWhiteSpace(other.ResultType))
+            {
+                litTypeCounts[other.ResultType] = litTypeCounts.GetValueOrDefault(other.ResultType, 0) + 1;
+            }
+        }
+
+        var missingTypes = MbtiCatalog.Types.Keys
+            .Where(t => !litTypeCounts.ContainsKey(t))
+            .Take(3)
+            .ToList();
+
+        var constellation = new
+        {
+            litTypes = litTypeCounts.Select(kv => new { typeCode = kv.Key, count = kv.Value }).ToList(),
+            litCount = litTypeCounts.Count,
+            totalTypes = 16,
+            missingRecommended = missingTypes,
+            completedFriendsCount = compatList.Count(c => c.PartnerSessionId is not null)
+        };
+
+        var latestMbti = sessions.FirstOrDefault();
+        var latestAtt = attachmentList.FirstOrDefault();
+        var dailyCard = DailyCardGenerator.Generate(
+            latestMbti?.ResultType,
+            latestMbti?.IdentityVariant,
+            latestAtt?.AttachmentStyle,
+            DateOnly.FromDateTime(DateTime.Now));
 
         var orders = await db.Orders.AsNoTracking()
             .Where(o => o.VisitorToken == visitorToken)
@@ -276,7 +352,23 @@ public class AssessmentsController(
                 o.PaidAt))
             .ToListAsync(cancellationToken);
 
-        return Ok(new MyRecordsResponse(assessmentItems, compatItems, orders));
+        return Ok(new
+        {
+            assessments = assessmentItems,
+            compatibilities = compatItems,
+            attachmentSessions = attachmentItems,
+            constellation,
+            dailyCard,
+            entitlements = new
+            {
+                hasActivePass = ent.HasActivePass,
+                passExpiresAt = ent.PassExpiresAt,
+                remainingCoupleVouchers = ent.RemainingCoupleVouchers,
+                strategistRemaining = ent.StrategistRemaining,
+                boundAccountKey = ent.BoundAccountKey
+            },
+            orders
+        });
     }
 
     [HttpGet("{shareCode}/ai-followups")]
@@ -407,10 +499,5 @@ public class AssessmentsController(
     }
 
     private Task<bool> IsPersonalReportUnlockedAsync(string shareCode, string visitorToken, CancellationToken cancellationToken)
-        => db.Orders.AsNoTracking().AnyAsync(
-            o => (o.ProductType == ProductType.PersonalDeepReport || o.ProductType == ProductType.PersonalPlusCoupleBundle) &&
-                 o.TargetId == shareCode &&
-                 o.Status == OrderStatus.Paid &&
-                 o.VisitorToken == visitorToken,
-            cancellationToken);
+        => entitlements.IsPersonalMbtiUnlockedAsync(shareCode, visitorToken, cancellationToken);
 }
