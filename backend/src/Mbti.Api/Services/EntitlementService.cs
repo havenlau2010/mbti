@@ -19,14 +19,19 @@ public class EntitlementService(MbtiDbContext db)
     public async Task<DateTimeOffset?> GetActivePassExpiryAsync(string visitorToken, CancellationToken cancellationToken = default)
     {
         var cutoff = DateTimeOffset.UtcNow.AddDays(-30);
-        var latestPassPaidAt = await db.Orders.AsNoTracking()
+        var passOrders = await db.Orders.AsNoTracking()
             .Where(o => o.VisitorToken == visitorToken &&
                         o.ProductType == ProductType.AllAccessPass30Days &&
-                        o.Status == OrderStatus.Paid &&
-                        (o.PaidAt ?? o.CreatedAt) >= cutoff)
-            .OrderByDescending(o => o.PaidAt ?? o.CreatedAt)
-            .Select(o => (DateTimeOffset?)(o.PaidAt ?? o.CreatedAt))
-            .FirstOrDefaultAsync(cancellationToken);
+                        o.Status == OrderStatus.Paid)
+            .Select(o => new { o.PaidAt, o.CreatedAt })
+            .ToListAsync(cancellationToken);
+
+        var latestPassPaidAt = passOrders
+            .Select(o => o.PaidAt ?? o.CreatedAt)
+            .Where(dt => dt >= cutoff)
+            .OrderByDescending(dt => dt)
+            .Cast<DateTimeOffset?>()
+            .FirstOrDefault();
 
         return latestPassPaidAt?.AddDays(30);
     }
@@ -69,12 +74,14 @@ public class EntitlementService(MbtiDbContext db)
                  o.Status == OrderStatus.Paid,
             cancellationToken);
 
-        var activePassCount = await db.Orders.AsNoTracking().CountAsync(
-            o => o.VisitorToken == visitorToken &&
-                 o.ProductType == ProductType.AllAccessPass30Days &&
-                 o.Status == OrderStatus.Paid &&
-                 (o.PaidAt ?? o.CreatedAt) >= cutoff,
-            cancellationToken);
+        var passOrders = await db.Orders.AsNoTracking()
+            .Where(o => o.VisitorToken == visitorToken &&
+                        o.ProductType == ProductType.AllAccessPass30Days &&
+                        o.Status == OrderStatus.Paid)
+            .Select(o => new { o.PaidAt, o.CreatedAt })
+            .ToListAsync(cancellationToken);
+
+        var activePassCount = passOrders.Count(o => (o.PaidAt ?? o.CreatedAt) >= cutoff);
 
         var usedCount = await db.StrategistSessions.AsNoTracking()
             .CountAsync(s => s.VisitorToken == visitorToken, cancellationToken);

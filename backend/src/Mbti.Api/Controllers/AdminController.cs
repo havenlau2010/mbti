@@ -29,8 +29,10 @@ public class AdminController(MbtiDbContext db, IConfiguration configuration) : C
         var todayUtcStart = new DateTimeOffset(DateTimeOffset.Now.Date, DateTimeOffset.Now.Offset).ToUniversalTime();
 
         var totalAssessments = await db.TestSessions.AsNoTracking().CountAsync(cancellationToken);
-        var todayAssessments = await db.TestSessions.AsNoTracking()
-            .CountAsync(s => s.CreatedAt >= todayUtcStart, cancellationToken);
+        var sessionDates = await db.TestSessions.AsNoTracking()
+            .Select(s => s.CreatedAt)
+            .ToListAsync(cancellationToken);
+        var todayAssessments = sessionDates.Count(dt => dt >= todayUtcStart);
 
         var totalCompatibilities = await db.CompatibilityRecords.AsNoTracking().CountAsync(cancellationToken);
         var completedCompatibilities = await db.CompatibilityRecords.AsNoTracking()
