@@ -53,14 +53,15 @@ public class StrategistController(
         if (mySessionIds.Count > 0)
         {
             var myIdSet = mySessionIds.ToHashSet();
-            var compatList = await db.CompatibilityRecords.AsNoTracking()
+            var compatList = (await db.CompatibilityRecords.AsNoTracking()
                 .Include(c => c.InitiatorSession)
                 .Include(c => c.PartnerSession)
                 .Where(c => c.PartnerSessionId != null &&
                             (myIdSet.Contains(c.InitiatorSessionId) || myIdSet.Contains(c.PartnerSessionId.Value)))
+                .ToListAsync(cancellationToken))
                 .OrderByDescending(c => c.CompletedAt ?? c.CreatedAt)
                 .Take(20)
-                .ToListAsync(cancellationToken);
+                .ToList();
 
             foreach (var c in compatList)
             {

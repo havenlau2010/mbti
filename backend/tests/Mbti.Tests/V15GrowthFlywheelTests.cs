@@ -2,6 +2,8 @@ using Mbti.Application.Services;
 using Mbti.Domain.Entities;
 using Mbti.Domain.Models;
 using Mbti.Infrastructure.Ai;
+using Mbti.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
 namespace Mbti.Tests;
@@ -97,5 +99,47 @@ public class V15GrowthFlywheelTests
         Assert.Equal(82, total);
         Assert.Equal(5, used);
         Assert.Equal(77, remaining);
+    }
+
+    [Fact]
+    public async Task Sqlite_DateTimeOffset_OrderByAndLegacyFormat_WorksWithoutException()
+    {
+        var options = new DbContextOptionsBuilder<MbtiDbContext>()
+            .UseSqlite("Data Source=:memory:")
+            .Options;
+
+        await using var db = new MbtiDbContext(options);
+        await db.Database.OpenConnectionAsync();
+        await db.Database.EnsureCreatedAsync();
+
+        var t1 = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        var t2 = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
+
+        db.TestSessions.AddRange(
+            new TestSession { ShareCode = "ORD00001", VisitorToken = "v_ord", ResultType = "INFJ", IdentityVariant = "T", CreatedAt = t1 },
+            new TestSession { ShareCode = "ORD00002", VisitorToken = "v_ord", ResultType = "ENTP", IdentityVariant = "A", CreatedAt = t2 });
+        await db.SaveChangesAsync();
+
+        // 模拟旧库格式文本写入
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO TestSessions (Id, ShareCode, VisitorToken, QuestionnaireCode, AnswersJson, ResultType, IdentityVariant, ScoresJson, CreatedAt) VALUES ('11111111-1111-1111-1111-111111111111', 'ORD00000', 'v_ord', 'quick_28', '[]', 'INTJ', 'A', {0}, '2026-12-06 09:00:00+00:00');",
+            "{}");
+
+        var latest = await db.TestSessions
+            .AsNoTracking()
+            .Where(s => s.VisitorToken == "v_ord")
+            .OrderByDescending(s => s.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        var orderedAll = await db.TestSessions
+            .AsNoTracking()
+            .Where(s => s.VisitorToken == "v_ord")
+            .OrderByDescending(s => s.CreatedAt)
+            .ToListAsync();
+
+        Assert.NotNull(latest);
+        Assert.Equal("ORD00002", latest!.ShareCode);
+        Assert.Equal(3, orderedAll.Count);
+        Assert.Equal("ORD00000", orderedAll.Last().ShareCode);
     }
 }

@@ -1,5 +1,6 @@
 using Mbti.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Mbti.Infrastructure.Persistence;
 
@@ -92,5 +93,28 @@ public class MbtiDbContext(DbContextOptions<MbtiDbContext> options) : DbContext(
         {
             entity.HasIndex(x => x.VisitorToken);
         });
+
+        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            var dtoConverter = new DateTimeOffsetToStringConverter();
+            var nullableDtoConverter = new ValueConverter<DateTimeOffset?, string?>(
+                v => v.HasValue ? v.Value.ToUniversalTime().ToString("O") : null,
+                v => string.IsNullOrWhiteSpace(v) ? null : DateTimeOffset.Parse(v));
+
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                foreach (var prop in entityType.GetProperties())
+                {
+                    if (prop.ClrType == typeof(DateTimeOffset))
+                    {
+                        prop.SetValueConverter(dtoConverter);
+                    }
+                    else if (prop.ClrType == typeof(DateTimeOffset?))
+                    {
+                        prop.SetValueConverter(nullableDtoConverter);
+                    }
+                }
+            }
+        }
     }
 }
