@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import QRCode from 'qrcode'
-import { X, ShieldCheck, Lock, Sparkles, CheckCircle2, Copy, Ticket, QrCode } from 'lucide-vue-next'
+import { X, ShieldCheck, Lock, CheckCircle2, Copy, Ticket, QrCode, KeyRound } from 'lucide-vue-next'
 import { api, type ProductTypeCode } from '../api/client'
 import { formatYuan } from '../utils/theme'
+import { getChannel, trackFunnelEvent } from '../utils/tracking'
 
 const props = defineProps<{
   open: boolean
   productType: ProductTypeCode
   targetId: string
   amountCents: number
+  bundleAmountCents?: number
   title: string
 }>()
 
@@ -28,6 +30,9 @@ const selectedPlan = ref<'single' | 'bundle'>('bundle')
 const remainingVouchers = ref(0)
 const payQrDataUrl = ref('')
 const pendingOrderNo = ref('')
+const redeemOpen = ref(false)
+const redeemCodeInput = ref('')
+const redeeming = ref(false)
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
 function clearPollTimer() {
@@ -51,7 +56,7 @@ const effectiveAmountCents = computed(() => {
     return 0
   }
   if (props.productType === 'PersonalDeepReport' && selectedPlan.value === 'bundle') {
-    return 2490
+    return props.bundleAmountCents ?? 1690
   }
   return props.amountCents
 })
@@ -69,6 +74,9 @@ watch(
       remainingVouchers.value = 0
       payQrDataUrl.value = ''
       pendingOrderNo.value = ''
+      redeemOpen.value = false
+      redeemCodeInput.value = ''
+      trackFunnelEvent('CheckoutOpen', props.targetId)
       if (props.productType === 'CoupleCompatibilityReport') {
         try {
           const res = await api.getOrderVouchers()
@@ -111,7 +119,8 @@ async function handleSandboxPay() {
     const created = await api.createOrder({
       productType: effectiveProductType.value,
       targetId: props.targetId,
-      payChannel: channel.value
+      payChannel: channel.value,
+      channel: getChannel()
     })
 
     if (created.alreadyUnlocked) {
@@ -132,11 +141,14 @@ async function handleSandboxPay() {
       }
       if (created.intent.codeUrl) {
         pendingOrderNo.value = created.orderNo
-        payQrDataUrl.value = await QRCode.toDataURL(created.intent.codeUrl, {
-          width: 220,
-          margin: 1,
-          color: { dark: '#26231E', light: '#FFFDF9' }
-        })
+        const rawCode = created.intent.codeUrl
+        payQrDataUrl.value = rawCode.startsWith('http://') || rawCode.startsWith('https://')
+          ? rawCode
+          : await QRCode.toDataURL(rawCode, {
+              width: 220,
+              margin: 1,
+              color: { dark: '#26231E', light: '#FFFDF9' }
+            })
         step.value = 'qrcode'
         startOrderPolling(created.orderNo)
         return
@@ -155,6 +167,35 @@ async function handleSandboxPay() {
     errorMsg.value = err instanceof Error ? err.message : '支付处理失败，请重试'
   } finally {
     loading.value = false
+  }
+}
+
+async function handleRedeemCode() {
+  if (redeeming.value) return
+  const code = redeemCodeInput.value.trim().toUpperCase()
+  if (!code) {
+    errorMsg.value = '请输入兑换码或卡密'
+    return
+  }
+  redeeming.value = true
+  errorMsg.value = ''
+  try {
+    const res = await api.redeemOrder({
+      code,
+      targetProductType: props.productType,
+      targetId: props.targetId,
+      channel: getChannel()
+    })
+    orderInfo.value = {
+      orderNo: res.orderNo,
+      recoveryPin: res.recoveryPin
+    }
+    step.value = 'success'
+    emit('unlocked')
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : '兑换码核销失败'
+  } finally {
+    redeeming.value = false
   }
 }
 
@@ -199,13 +240,13 @@ async function copyOrderCredentials() {
               @click="selectedPlan = 'bundle'"
             >
               <span class="absolute -top-2.5 right-3 rounded-full bg-[#B23A43] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
-                超值推荐 · 多加 ¥5 送 2 次合盘
+                超值推荐 · 多加 ¥4 送 2 次合盘
               </span>
               <div class="flex items-baseline justify-between gap-2">
                 <div class="font-serif-cn text-sm font-bold text-[#26231E]">{{ title }} + 2 张双人合盘券</div>
                 <div class="text-right">
-                  <span class="mr-1 text-[11px] text-[#9C9286] line-through">¥39.7</span>
-                  <span class="font-serif-cn text-xl font-bold text-[#B23A43]">¥24.9</span>
+                  <span class="mr-1 text-[11px] text-[#9C9286] line-through">¥26.7</span>
+                  <span class="font-serif-cn text-xl font-bold text-[#B23A43]">{{ formatYuan(bundleAmountCents ?? 1690) }}</span>
                 </div>
               </div>
               <div class="mt-1 text-[11px] text-[#6E665C]">
@@ -293,11 +334,6 @@ async function copyOrderCredentials() {
             </button>
           </div>
 
-          <div class="mt-4 flex items-start gap-2 rounded-xl border border-[#EAE0CE] bg-[#FAF5EB] p-3 text-xs text-[#7A5B21]">
-            <Sparkles class="mt-0.5 h-4 w-4 shrink-0 text-[#B68D40]" />
-            <span>内测验证模式：轻点下方按钮即可模拟支付回调并立即启封完整长卷。</span>
-          </div>
-
           <p v-if="errorMsg" class="mt-2 text-xs text-[#B23A43]">{{ errorMsg }}</p>
 
           <button
@@ -313,10 +349,45 @@ async function copyOrderCredentials() {
                   ? '正在启封长卷...'
                   : effectiveAmountCents === 0
                     ? '使用 1 张合盘解锁券 · 0 元立即启封'
-                    : `确认体验支付 ${formatYuan(effectiveAmountCents)} 并启封`
+                    : `立即支付 ${formatYuan(effectiveAmountCents)} 并启封`
               }}
             </span>
           </button>
+
+          <!-- 兑换码 / 卡密核销通道 -->
+          <div class="mt-4 border-t border-[#EFE8DC] pt-3">
+            <button
+              type="button"
+              class="flex w-full items-center justify-center gap-1.5 text-xs font-medium text-[#6E665C] hover:text-[#2D6659]"
+              @click="redeemOpen = !redeemOpen"
+            >
+              <KeyRound class="h-3.5 w-3.5" />
+              <span>{{ redeemOpen ? '收起兑换码入口' : '已有小红书/活动兑换码？点击输入卡密启封' }}</span>
+            </button>
+
+            <div v-if="redeemOpen" class="mt-2.5 flex gap-2">
+              <input
+                v-model="redeemCodeInput"
+                type="text"
+                maxlength="24"
+                placeholder="输入卡密（如 XJ...）"
+                class="flex-1 rounded-xl border border-[#DFD6C7] bg-[#FAF7F2] px-3 py-2 text-xs font-mono uppercase text-[#26231E] outline-none focus:border-[#3B7A6B]"
+                @keyup.enter="handleRedeemCode"
+              />
+              <button
+                type="button"
+                :disabled="redeeming"
+                class="rounded-xl bg-[#2D6659] px-4 py-2 text-xs font-semibold text-white hover:bg-[#235247] disabled:opacity-60"
+                @click="handleRedeemCode"
+              >
+                {{ redeeming ? '核销中...' : '立即核销' }}
+              </button>
+            </div>
+          </div>
+
+          <p class="mt-3 text-center text-[11px] text-[#9C9286]">
+            支付遇到问题？可通过页面底部「找回订单 / 售后客服」联系站长处理
+          </p>
         </template>
 
         <template v-else-if="step === 'qrcode'">

@@ -41,12 +41,22 @@ public record WeChatPayNotifyPayload(
     string TradeState,
     int TotalCents);
 
+public record LantuPayNotifyPayload(
+    string OutTradeNo,
+    string OrderNo,
+    string PayNo,
+    string Code,
+    int TotalCents);
+
 public interface IPaymentGateway
 {
     Task<PaymentIntentResult> CreatePaymentIntentAsync(Order order, CancellationToken cancellationToken = default);
     Task<WeChatPayNotifyPayload?> VerifyAndParseWeChatNotifyAsync(
         string rawBody,
         IDictionary<string, string> headers,
+        CancellationToken cancellationToken = default);
+    Task<LantuPayNotifyPayload?> VerifyAndParseLantuNotifyAsync(
+        IDictionary<string, string> formFields,
         CancellationToken cancellationToken = default);
 }
 
@@ -62,6 +72,15 @@ public interface IAiInsightService
     Task<AiInsightReply> AnswerFollowUpAsync(
         TestSession session,
         AssessmentScores scores,
+        string question,
+        CancellationToken cancellationToken = default);
+
+    Task<AiInsightReply> AnswerCoupleFollowUpAsync(
+        CompatibilityRecord record,
+        TestSession initiator,
+        TestSession partner,
+        AssessmentScores initiatorScores,
+        AssessmentScores partnerScores,
         string question,
         CancellationToken cancellationToken = default);
 }

@@ -143,6 +143,11 @@ public class WeChatPayV3Gateway(
         }
     }
 
+    public Task<LantuPayNotifyPayload?> VerifyAndParseLantuNotifyAsync(
+        IDictionary<string, string> formFields,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<LantuPayNotifyPayload?>(null);
+
     public static string DecryptResource(
         string apiV3Key,
         string nonce,

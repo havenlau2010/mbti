@@ -90,6 +90,7 @@ export interface PersonalReportPreview {
   createdAt: string
   isUnlocked: boolean
   unlockPriceCents: number
+  bundlePriceCents: number
   profile: TypeProfileSummary
   scores: AssessmentScores
   freeHighlights: string[]
@@ -226,6 +227,41 @@ export interface CatalogTypeDetail extends CatalogTypeSummary {
   }[]
 }
 
+export interface SiteConfig {
+  icpNumber: string
+  supportWeChat: string
+  supportEmail: string
+  pricing: {
+    personalCents: number
+    coupleCents: number
+    bundleCents: number
+  }
+}
+
+export interface RedeemCodeDto {
+  id: string
+  code: string
+  productType: ProductTypeCode
+  batchNote?: string | null
+  isUsed: boolean
+  usedTargetId?: string | null
+  usedOrderNo?: string | null
+  createdAt: string
+  usedAt?: string | null
+}
+
+export interface SupportTicketDto {
+  id: string
+  orderNo?: string | null
+  contact: string
+  category: string
+  content: string
+  status: string
+  adminNote?: string | null
+  createdAt: string
+  resolvedAt?: string | null
+}
+
 export interface AdminOverview {
   totalAssessments: number
   todayAssessments: number
@@ -236,6 +272,18 @@ export interface AdminOverview {
   totalRevenueCents: number
   personalConversionRate: number
   compatConversionRate: number
+  funnelStats?: {
+    eventName: string
+    label: string
+    uniqueVisitors: number
+    totalEvents: number
+  }[]
+  channelStats?: {
+    channel: string
+    assessments: number
+    paidOrders: number
+    revenueCents: number
+  }[]
   typeDistribution: {
     typeCode: string
     count: number
@@ -253,6 +301,7 @@ export interface AdminOverview {
     amountCents: number
     status: 'Pending' | 'Paid' | 'Refunded'
     payChannel: string
+    channel?: string | null
     createdAt: string
     paidAt?: string | null
   }[]
@@ -326,6 +375,7 @@ export const api = {
     nickname?: string
     inviteCode?: string
     pairInitiatorShareCode?: string
+    channel?: string
     answers: { questionId: number; value: number }[]
   }) =>
     request<{ shareCode: string; completedInviteCode?: string | null; report: PersonalReportPreview }>(
@@ -353,12 +403,20 @@ export const api = {
     }),
   getCompatibility: (inviteCode: string) =>
     request<CompatibilityPreview>(`/api/compatibility/${encodeURIComponent(inviteCode)}`),
+  getCoupleAiFollowUps: (inviteCode: string) =>
+    request<AiFollowUpStatus>(`/api/compatibility/${encodeURIComponent(inviteCode)}/ai-followups`),
+  askCoupleAiFollowUp: (inviteCode: string, question: string) =>
+    request<{ item: AiFollowUpItem; remainingQuestions: number }>(
+      `/api/compatibility/${encodeURIComponent(inviteCode)}/ai-followups`,
+      { method: 'POST', body: JSON.stringify({ question }) }
+    ),
   getOrderVouchers: () =>
     request<{ remainingCoupleVouchers: number }>('/api/orders/vouchers'),
   createOrder: (payload: {
     productType: ProductTypeCode
     targetId: string
     payChannel?: 'Mock' | 'WeChatH5' | 'WeChatNative' | 'Alipay'
+    channel?: string
   }) =>
     request<{
       orderNo: string
@@ -415,5 +473,47 @@ export const api = {
   getAdminOverview: (adminKey: string) =>
     request<AdminOverview>('/api/admin/overview', {
       headers: { 'X-Admin-Key': adminKey }
+    }),
+  getSiteConfig: () => request<SiteConfig>('/api/site/config'),
+  trackEvent: (payload: { eventName: string; channel?: string; targetId?: string }) =>
+    request<{ ok: boolean }>('/api/site/events', { method: 'POST', body: JSON.stringify(payload) }),
+  createSupportTicket: (payload: { orderNo?: string; contact: string; category: string; content: string }) =>
+    request<{ ticketId: string; message: string }>('/api/site/tickets', { method: 'POST', body: JSON.stringify(payload) }),
+  redeemOrder: (payload: {
+    code: string
+    targetProductType: ProductTypeCode
+    targetId: string
+    channel?: string
+  }) =>
+    request<{
+      orderNo: string
+      status: string
+      productType: ProductTypeCode
+      targetId: string
+      recoveryPin: string
+      paidAt: string
+    }>('/api/orders/redeem', { method: 'POST', body: JSON.stringify(payload) }),
+  getAdminRedeemCodes: (adminKey: string) =>
+    request<RedeemCodeDto[]>('/api/admin/redeem-codes', {
+      headers: { 'X-Admin-Key': adminKey }
+    }),
+  generateAdminRedeemCodes: (
+    adminKey: string,
+    payload: { productType: ProductTypeCode; count: number; batchNote?: string }
+  ) =>
+    request<{ codes: string[] }>('/api/admin/redeem-codes/generate', {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey },
+      body: JSON.stringify(payload)
+    }),
+  getAdminTickets: (adminKey: string) =>
+    request<SupportTicketDto[]>('/api/admin/tickets', {
+      headers: { 'X-Admin-Key': adminKey }
+    }),
+  resolveAdminTicket: (adminKey: string, id: string, adminNote?: string) =>
+    request<{ ok: boolean }>(`/api/admin/tickets/${encodeURIComponent(id)}/resolve`, {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey },
+      body: JSON.stringify({ adminNote })
     })
 }

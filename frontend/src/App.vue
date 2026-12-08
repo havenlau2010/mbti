@@ -1,6 +1,22 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
-import { BookOpen, ScrollText, Compass } from 'lucide-vue-next'
+import { BookOpen, ScrollText, Compass, LifeBuoy } from 'lucide-vue-next'
+import { api, type SiteConfig } from './api/client'
+import { captureChannelFromUrl } from './utils/tracking'
+import SupportTicketModal from './components/SupportTicketModal.vue'
+
+const siteConfig = ref<SiteConfig | null>(null)
+const supportOpen = ref(false)
+
+onMounted(async () => {
+  captureChannelFromUrl()
+  try {
+    siteConfig.value = await api.getSiteConfig()
+  } catch {
+    // ignore
+  }
+})
 </script>
 
 <template>
@@ -60,12 +76,38 @@ import { BookOpen, ScrollText, Compass } from 'lucide-vue-next'
     <footer class="mt-8 border-t border-[#EAE2D6] bg-[#F6F1E8]/70 py-7 text-center text-xs text-[#8C8378]">
       <div class="mx-auto flex max-w-4xl flex-col items-center justify-between gap-2 px-4 sm:flex-row">
         <span class="font-serif-cn tracking-widest text-[#6E665C]">「以心为镜，照见本真；和而不同，久处不厌」</span>
-        <div class="flex items-center gap-4 text-[11px]">
-          <span>仅供自我探索与趣味社交参考</span>
+        <div class="flex flex-wrap items-center justify-center gap-3 text-[11px]">
+          <span>仅供自我探索参考 · 非医疗诊断</span>
+          <span class="text-[#D8CCB8]">|</span>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 text-[#6E665C] transition hover:text-[#B23A43]"
+            @click="supportOpen = true"
+          >
+            <LifeBuoy class="h-3 w-3" />
+            <span>找回订单 / 售后客服</span>
+          </button>
+          <template v-if="siteConfig?.icpNumber">
+            <span class="text-[#D8CCB8]">|</span>
+            <a
+              href="https://beian.miit.gov.cn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-[#9C9286] transition hover:text-[#4A433B]"
+            >
+              {{ siteConfig.icpNumber }}
+            </a>
+          </template>
           <span class="text-[#D8CCB8]">|</span>
           <RouterLink to="/admin" class="text-[#9C9286] transition hover:text-[#4A433B]">运营看板</RouterLink>
         </div>
       </div>
     </footer>
+
+    <SupportTicketModal
+      :open="supportOpen"
+      :site-config="siteConfig"
+      @close="supportOpen = false"
+    />
   </div>
 </template>

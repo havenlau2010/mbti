@@ -8,7 +8,8 @@ public record SubmitAssessmentRequest(
     string? Nickname,
     string? InviteCode,
     List<QuestionAnswerItem> Answers,
-    string? PairInitiatorShareCode = null);
+    string? PairInitiatorShareCode = null,
+    string? Channel = null);
 
 public record CreateCompatibilityInviteRequest(string InitiatorShareCode);
 
@@ -17,7 +18,32 @@ public record PairCompatibilityRequest(string? InviteCode, string? InitiatorShar
 public record CreateOrderRequest(
     ProductType ProductType,
     string TargetId,
-    PayChannel PayChannel = PayChannel.Mock);
+    PayChannel PayChannel = PayChannel.Mock,
+    string? Channel = null);
+
+public record RedeemOrderRequest(
+    string Code,
+    ProductType TargetProductType,
+    string TargetId,
+    string? Channel = null);
+
+public record TrackEventRequest(
+    string EventName,
+    string? Channel = null,
+    string? TargetId = null);
+
+public record CreateSupportTicketRequest(
+    string? OrderNo,
+    string Contact,
+    string Category,
+    string Content);
+
+public record GenerateRedeemCodesRequest(
+    ProductType ProductType,
+    int Count,
+    string? BatchNote);
+
+public record ResolveTicketRequest(string? AdminNote);
 
 public record RecoverOrderRequest(string OrderNo, string RecoveryPin);
 

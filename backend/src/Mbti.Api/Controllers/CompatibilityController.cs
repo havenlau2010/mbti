@@ -16,9 +16,11 @@ namespace Mbti.Api.Controllers;
 public class CompatibilityController(
     MbtiDbContext db,
     IReportGenerator reportGenerator,
+    IAiInsightService aiInsightService,
     IConfiguration configuration) : ControllerBase
 {
-    private int CompatPriceCents => configuration.GetValue("Pricing:CoupleCompatibilityReportCents", 990);
+    private const int MaxCoupleAiFollowUps = 3;
+    private int CompatPriceCents => configuration.GetValue("Pricing:CoupleCompatibilityReportCents", 690);
 
     [HttpGet("initiator/{shareCode}")]
     public async Task<ActionResult<object>> GetInitiatorInfo(string shareCode, CancellationToken cancellationToken)
@@ -222,5 +224,124 @@ public class CompatibilityController(
         }
 
         return Ok(preview);
+    }
+
+    [HttpGet("{inviteCode}/ai-followups")]
+    public async Task<ActionResult<AiFollowUpStatusResponse>> GetCoupleAiFollowUps(
+        string inviteCode,
+        CancellationToken cancellationToken)
+    {
+        var inv = inviteCode.Trim().ToUpperInvariant();
+        var record = await db.CompatibilityRecords
+            .AsNoTracking()
+            .Include(c => c.InitiatorSession)
+            .Include(c => c.PartnerSession)
+            .FirstOrDefaultAsync(c => c.InviteCode == inv, cancellationToken);
+
+        if (record is null || record.InitiatorSession is null || record.PartnerSession is null)
+        {
+            return NotFound(new { message = "双人合盘记录不存在或尚未完成配对" });
+        }
+
+        var isPaid = await db.Orders.AsNoTracking().AnyAsync(
+            o => o.ProductType == ProductType.CoupleCompatibilityReport &&
+                 o.TargetId == inv &&
+                 o.Status == OrderStatus.Paid,
+            cancellationToken);
+
+        if (!isPaid)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "请先启封双人合盘说明书后再使用双人关系 AI 参谋" });
+        }
+
+        var markerKey = $"COMPAT:{inv}";
+        var history = await db.AiFollowUps
+            .AsNoTracking()
+            .Where(x => x.ShareCode == markerKey)
+            .OrderBy(x => x.CreatedAt)
+            .Select(x => new AiFollowUpItemDto(x.Id, x.Question, x.Answer, x.IsFallback, x.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        var nameA = string.IsNullOrWhiteSpace(record.InitiatorSession.Nickname) ? record.InitiatorSession.ResultType : record.InitiatorSession.Nickname!;
+        var nameB = string.IsNullOrWhiteSpace(record.PartnerSession.Nickname) ? record.PartnerSession.ResultType : record.PartnerSession.Nickname!;
+        var intro = $"心镜双人关系参谋已就绪：基于 {nameA}（{record.InitiatorSession.ResultType}-{record.InitiatorSession.IdentityVariant}）与 {nameB}（{record.PartnerSession.ResultType}-{record.PartnerSession.IdentityVariant}）的「{record.RelationArchetype}」合盘参数，你们可共同提问最多 {MaxCoupleAiFollowUps} 个真实相处问题，即时获取破冰话术与沟通翻译。";
+
+        return Ok(new AiFollowUpStatusResponse(
+            intro,
+            false,
+            MaxCoupleAiFollowUps,
+            Math.Max(0, MaxCoupleAiFollowUps - history.Count),
+            history));
+    }
+
+    [HttpPost("{inviteCode}/ai-followups")]
+    public async Task<ActionResult<object>> AskCoupleAiFollowUp(
+        string inviteCode,
+        [FromBody] AskAiFollowUpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var inv = inviteCode.Trim().ToUpperInvariant();
+        var question = request.Question?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(question))
+        {
+            return BadRequest(new { message = "请输入你们想咨询的关系问题" });
+        }
+        if (question.Length > 200)
+        {
+            return BadRequest(new { message = "问题字数请控制在 200 字以内" });
+        }
+
+        var record = await db.CompatibilityRecords
+            .AsNoTracking()
+            .Include(c => c.InitiatorSession)
+            .Include(c => c.PartnerSession)
+            .FirstOrDefaultAsync(c => c.InviteCode == inv, cancellationToken);
+
+        if (record is null || record.InitiatorSession is null || record.PartnerSession is null)
+        {
+            return NotFound(new { message = "双人合盘记录不存在或尚未完成配对" });
+        }
+
+        var isPaid = await db.Orders.AsNoTracking().AnyAsync(
+            o => o.ProductType == ProductType.CoupleCompatibilityReport &&
+                 o.TargetId == inv &&
+                 o.Status == OrderStatus.Paid,
+            cancellationToken);
+
+        if (!isPaid)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "请先启封双人合盘说明书后再使用双人关系 AI 参谋" });
+        }
+
+        var markerKey = $"COMPAT:{inv}";
+        var usedCount = await db.AiFollowUps.CountAsync(x => x.ShareCode == markerKey, cancellationToken);
+        if (usedCount >= MaxCoupleAiFollowUps)
+        {
+            return BadRequest(new { message = $"本合盘附赠的 {MaxCoupleAiFollowUps} 次关系参谋追问已全部使用" });
+        }
+
+        var initScores = JsonSerializer.Deserialize<AssessmentScores>(record.InitiatorSession.ScoresJson) ?? new AssessmentScores();
+        var partScores = JsonSerializer.Deserialize<AssessmentScores>(record.PartnerSession.ScoresJson) ?? new AssessmentScores();
+        var reply = await aiInsightService.AnswerCoupleFollowUpAsync(
+            record, record.InitiatorSession, record.PartnerSession, initScores, partScores, question, cancellationToken);
+
+        var item = new AiFollowUp
+        {
+            ShareCode = markerKey,
+            VisitorToken = ApiHelpers.ResolveVisitorToken(Request),
+            Question = question,
+            Answer = reply.Content,
+            IsFallback = reply.IsFallback,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        db.AiFollowUps.Add(item);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new
+        {
+            item = new AiFollowUpItemDto(item.Id, item.Question, item.Answer, item.IsFallback, item.CreatedAt),
+            remainingQuestions = Math.Max(0, MaxCoupleAiFollowUps - (usedCount + 1))
+        });
     }
 }

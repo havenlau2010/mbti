@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronLeft, ChevronRight, Sparkles, Users } from 'lucide-vue-next'
 import { api, type QuestionnaireDetail } from '../api/client'
+import { getChannel, trackFunnelEvent } from '../utils/tracking'
 
 const route = useRoute()
 const router = useRouter()
@@ -76,6 +77,7 @@ function padNum(n: number): string {
 }
 
 onMounted(async () => {
+  trackFunnelEvent('QuizStart', code.value)
   try {
     questionnaire.value = await api.getQuestionnaire(code.value)
     const saved = localStorage.getItem(draftKey.value)
@@ -142,6 +144,7 @@ async function handleSubmit() {
       nickname: nickname.value.trim() || undefined,
       inviteCode: inviteCode.value,
       pairInitiatorShareCode: pairShareCode.value,
+      channel: getChannel(),
       answers: questionnaire.value.questions.map((q) => ({
         questionId: q.id,
         value: answers.value[q.id] ?? 3

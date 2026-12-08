@@ -45,6 +45,7 @@ public class TestSession
     public string ResultType { get; set; } = string.Empty;
     public string IdentityVariant { get; set; } = "A";
     public string ScoresJson { get; set; } = "{}";
+    public string? Channel { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
@@ -74,6 +75,7 @@ public class Order
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public PayChannel PayChannel { get; set; } = PayChannel.Mock;
     public string RecoveryPin { get; set; } = string.Empty;
+    public string? Channel { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? PaidAt { get; set; }
 }
@@ -86,5 +88,43 @@ public class AiFollowUp
     public string Question { get; set; } = string.Empty;
     public string Answer { get; set; } = string.Empty;
     public bool IsFallback { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class RedeemCodeItem
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Code { get; set; } = string.Empty;
+    public ProductType ProductType { get; set; }
+    public string? BatchNote { get; set; }
+    public bool IsUsed { get; set; }
+    public string? UsedByVisitorToken { get; set; }
+    public string? UsedTargetId { get; set; }
+    public string? UsedOrderNo { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? UsedAt { get; set; }
+}
+
+public class SupportTicket
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string VisitorToken { get; set; } = string.Empty;
+    public string? OrderNo { get; set; }
+    public string Contact { get; set; } = string.Empty;
+    public string Category { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public string Status { get; set; } = "Open";
+    public string? AdminNote { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ResolvedAt { get; set; }
+}
+
+public class FunnelEvent
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string VisitorToken { get; set; } = string.Empty;
+    public string EventName { get; set; } = string.Empty;
+    public string? Channel { get; set; }
+    public string? TargetId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

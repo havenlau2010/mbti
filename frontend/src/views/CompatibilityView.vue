@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Users, Sparkles, Lock, HeartHandshake, AlertTriangle, MessageSquareHeart, ArrowRight, Share2 } from 'lucide-vue-next'
-import { api, type CompatibilityPreview } from '../api/client'
+import { Users, Sparkles, Lock, HeartHandshake, AlertTriangle, MessageSquareHeart, ArrowRight, Share2, Send } from 'lucide-vue-next'
+import { api, type AiFollowUpStatus, type CompatibilityPreview } from '../api/client'
 import { formatYuan, getGroupTheme } from '../utils/theme'
 import SandboxCheckoutModal from '../components/SandboxCheckoutModal.vue'
 import CouplePosterModal from '../components/CouplePosterModal.vue'
@@ -20,11 +20,59 @@ const pairError = ref('')
 const checkoutOpen = ref(false)
 const posterOpen = ref(false)
 
+const aiStatus = ref<AiFollowUpStatus | null>(null)
+const aiLoading = ref(false)
+const aiQuestion = ref('')
+const aiAsking = ref(false)
+const aiError = ref('')
+
+const coupleQuickPrompts = [
+  '我们吵架或冷战时，怎么快速破冰不伤感情？',
+  '平时约会或规划周末旅行，怎样分工最舒服？',
+  '如何用对方最能听进去的方式表达我的委屈？'
+]
+
+async function loadCoupleAiFollowUps() {
+  if (!data.value?.isUnlocked) return
+  aiLoading.value = true
+  aiError.value = ''
+  try {
+    aiStatus.value = await api.getCoupleAiFollowUps(data.value.inviteCode)
+  } catch (err) {
+    aiError.value = err instanceof Error ? err.message : '加载双人关系参谋失败'
+  } finally {
+    aiLoading.value = false
+  }
+}
+
+async function handleAskCoupleAi(preset?: string) {
+  if (!data.value || aiAsking.value) return
+  const q = (preset ?? aiQuestion.value).trim()
+  if (!q) return
+  aiAsking.value = true
+  aiError.value = ''
+  try {
+    const res = await api.askCoupleAiFollowUp(data.value.inviteCode, q)
+    if (aiStatus.value) {
+      aiStatus.value.history.push(res.item)
+      aiStatus.value.remainingQuestions = res.remainingQuestions
+    }
+    if (!preset) aiQuestion.value = ''
+  } catch (err) {
+    aiError.value = err instanceof Error ? err.message : '提问失败，请稍后重试'
+  } finally {
+    aiAsking.value = false
+  }
+}
+
 async function fetchCompat() {
   loading.value = true
   errorMsg.value = ''
   try {
     data.value = await api.getCompatibility(inviteCode.value)
+    if (data.value?.isUnlocked) {
+      await loadCoupleAiFollowUps()
+    }
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : '加载合盘失败'
   } finally {
@@ -176,6 +224,31 @@ async function handlePairWithExistingCode() {
         </p>
       </section>
 
+      <!-- 二级裂变接力：跳转查看个人完整卷宗并开启自己的合盘 -->
+      <section class="mt-5 flex flex-col justify-between gap-3 rounded-2xl border border-[#DFD6C7] bg-[#FAF7F2] p-4 sm:flex-row sm:items-center">
+        <div class="text-xs text-[#59524A]">
+          <div class="font-serif-cn font-bold text-[#26231E]">还没看自己的详细八维解析？或想邀其他朋友一起测？</div>
+          <div class="mt-0.5 text-[11px] text-[#7A7166]">进入个人心镜卷宗，即可保存专属签卡并发起你的 1 对 N 合盘</div>
+        </div>
+        <div class="flex shrink-0 flex-wrap gap-2">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-xl bg-[#26231E] px-3.5 py-2 text-xs font-semibold text-[#FFFDF9] transition hover:bg-[#3A352E]"
+            @click="router.push(`/result/${data.partner.shareCode}`)"
+          >
+            <span>{{ data.partner.nickname }} 的个人卷宗</span>
+            <ArrowRight class="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 rounded-xl border border-[#DFD6C7] bg-[#FFFDF9] px-3 py-2 text-xs font-semibold text-[#4A433B] transition hover:bg-[#F5EFE6]"
+            @click="router.push(`/result/${data.initiator.shareCode}`)"
+          >
+            <span>{{ data.initiator.nickname }} 的卷宗</span>
+          </button>
+        </div>
+      </section>
+
       <!-- 免费默契火花 -->
       <section class="paper-card mt-6 rounded-3xl p-6">
         <h2 class="font-serif-cn flex items-center gap-2 text-base font-bold tracking-wide text-[#26231E]">
@@ -271,6 +344,84 @@ async function handlePairWithExistingCode() {
             </ul>
           </div>
         </article>
+
+        <!-- 双人关系 AI 参谋：3 次专属相处追问 -->
+        <section class="gold-card rounded-3xl p-6 sm:p-7">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <MessageSquareHeart class="h-5 w-5 text-[#B23A43]" />
+              <h3 class="font-serif-cn text-base font-bold tracking-wide text-[#26231E]">
+                心镜双人参谋 · 专属相处追问
+              </h3>
+            </div>
+            <span
+              v-if="aiStatus"
+              class="rounded-full border border-[#DFC9A3] bg-[#FFFDF9] px-3 py-0.5 text-[11px] font-semibold text-[#8C6223]"
+            >
+              剩余 {{ aiStatus.remainingQuestions }} / {{ aiStatus.maxQuestions }} 次追问
+            </span>
+          </div>
+
+          <div v-if="aiLoading" class="mt-4 h-24 animate-pulse rounded-2xl bg-[#EFE9DE]" />
+
+          <template v-else-if="aiStatus">
+            <p class="mt-3 rounded-2xl border border-[#EAE0CE] bg-[#FFFDF9]/90 p-4 text-xs leading-relaxed text-[#59524A]">
+              {{ aiStatus.customLetter }}
+            </p>
+
+            <div v-if="aiStatus.history.length > 0" class="mt-4 space-y-3">
+              <div
+                v-for="item in aiStatus.history"
+                :key="item.id"
+                class="rounded-2xl border border-[#E7DFD2] bg-[#FFFDF9] p-4"
+              >
+                <div class="text-xs font-bold text-[#B23A43]">问：{{ item.question }}</div>
+                <div class="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#3D3730]">{{ item.answer }}</div>
+              </div>
+            </div>
+
+            <div v-if="aiStatus.remainingQuestions > 0" class="mt-4 border-t border-[#E6DAC5] pt-4">
+              <div class="text-xs font-medium text-[#6E665C]">点击快捷问题或输入你们的真实困扰：</div>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button
+                  v-for="(qp, idx) in coupleQuickPrompts"
+                  :key="idx"
+                  type="button"
+                  :disabled="aiAsking"
+                  class="rounded-full border border-[#DFD2BC] bg-[#FFFDF9] px-3 py-1.5 text-[11px] text-[#4A433B] transition hover:border-[#B23A43] hover:text-[#B23A43] disabled:opacity-50"
+                  @click="handleAskCoupleAi(qp)"
+                >
+                  {{ qp }}
+                </button>
+              </div>
+
+              <div class="mt-3 flex gap-2">
+                <input
+                  v-model="aiQuestion"
+                  type="text"
+                  maxlength="200"
+                  placeholder="例如：冷战两天了，怎么开口既不丢面子又能和好？"
+                  class="flex-1 rounded-xl border border-[#DFD2BC] bg-[#FFFDF9] px-3.5 py-2.5 text-xs text-[#26231E] outline-none focus:border-[#B23A43]"
+                  @keyup.enter="handleAskCoupleAi()"
+                />
+                <button
+                  type="button"
+                  :disabled="aiAsking || !aiQuestion.trim()"
+                  class="inline-flex items-center gap-1.5 rounded-xl bg-[#26231E] px-4 py-2.5 text-xs font-semibold text-[#F7E7CE] transition hover:bg-[#3A352E] disabled:opacity-50"
+                  @click="handleAskCoupleAi()"
+                >
+                  <Send class="h-3.5 w-3.5" />
+                  <span>{{ aiAsking ? '推演中...' : '提问' }}</span>
+                </button>
+              </div>
+            </div>
+            <p v-else class="mt-4 text-center text-xs text-[#8C8378]">
+              本合盘附赠的 {{ aiStatus.maxQuestions }} 次专属关系追问已全部使用完毕。
+            </p>
+          </template>
+
+          <p v-if="aiError" class="mt-2 text-xs text-[#B23A43]">{{ aiError }}</p>
+        </section>
       </section>
     </template>
 

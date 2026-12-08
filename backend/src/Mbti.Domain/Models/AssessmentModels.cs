@@ -76,6 +76,7 @@ public class PersonalReportPreview
     public DateTimeOffset CreatedAt { get; set; }
     public bool IsUnlocked { get; set; }
     public int UnlockPriceCents { get; set; }
+    public int BundlePriceCents { get; set; } = 1690;
     public TypeProfileSummary Profile { get; set; } = new();
     public AssessmentScores Scores { get; set; } = new();
     public List<string> FreeHighlights { get; set; } = [];

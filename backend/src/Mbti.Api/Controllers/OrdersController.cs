@@ -38,7 +38,7 @@ public class OrdersController(
             o => o.VisitorToken == visitorToken &&
                  o.ProductType == ProductType.CoupleCompatibilityReport &&
                  o.Status == OrderStatus.Paid &&
-                 o.AmountCents == 0,
+                 (o.PayChannel == PayChannel.BundleVoucher || o.OrderNo.StartsWith("MPV")),
             cancellationToken);
 
         return Math.Max(0, bundleCount * 2 - usedVouchers);
@@ -51,6 +51,7 @@ public class OrdersController(
     {
         var targetCode = request.TargetId.Trim().ToUpperInvariant();
         var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
+        var channel = ApiHelpers.NormalizeChannel(request.Channel);
         var isPersonalProduct = request.ProductType is ProductType.PersonalDeepReport or ProductType.PersonalPlusCoupleBundle;
 
         if (isPersonalProduct)
@@ -102,13 +103,22 @@ public class OrdersController(
                     TargetId = targetCode,
                     AmountCents = 0,
                     Status = OrderStatus.Paid,
-                    PayChannel = PayChannel.Mock,
+                    PayChannel = PayChannel.BundleVoucher,
                     RecoveryPin = ApiHelpers.GeneratePin(),
+                    Channel = channel,
                     CreatedAt = DateTimeOffset.UtcNow,
                     PaidAt = DateTimeOffset.UtcNow
                 };
 
                 db.Orders.Add(voucherOrder);
+                db.FunnelEvents.Add(new FunnelEvent
+                {
+                    VisitorToken = visitorToken,
+                    EventName = "OrderPaid",
+                    Channel = channel,
+                    TargetId = targetCode,
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
                 await db.SaveChangesAsync(cancellationToken);
 
                 return Ok(new
@@ -125,9 +135,9 @@ public class OrdersController(
 
         var priceCents = request.ProductType switch
         {
-            ProductType.PersonalPlusCoupleBundle => configuration.GetValue("Pricing:PersonalPlusCoupleBundleCents", 2490),
-            ProductType.CoupleCompatibilityReport => configuration.GetValue("Pricing:CoupleCompatibilityReportCents", 990),
-            _ => configuration.GetValue("Pricing:PersonalDeepReportCents", 1990)
+            ProductType.PersonalPlusCoupleBundle => configuration.GetValue("Pricing:PersonalPlusCoupleBundleCents", 1690),
+            ProductType.CoupleCompatibilityReport => configuration.GetValue("Pricing:CoupleCompatibilityReportCents", 690),
+            _ => configuration.GetValue("Pricing:PersonalDeepReportCents", 1290)
         };
 
         var order = new Order
@@ -140,6 +150,7 @@ public class OrdersController(
             Status = OrderStatus.Pending,
             PayChannel = request.PayChannel,
             RecoveryPin = ApiHelpers.GeneratePin(),
+            Channel = channel,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
@@ -177,6 +188,14 @@ public class OrdersController(
         {
             order.Status = OrderStatus.Paid;
             order.PaidAt = DateTimeOffset.UtcNow;
+            db.FunnelEvents.Add(new FunnelEvent
+            {
+                VisitorToken = order.VisitorToken,
+                EventName = "OrderPaid",
+                Channel = order.Channel ?? "direct",
+                TargetId = order.TargetId,
+                CreatedAt = DateTimeOffset.UtcNow
+            });
             await db.SaveChangesAsync(cancellationToken);
         }
 
@@ -241,11 +260,172 @@ public class OrdersController(
             {
                 order.Status = OrderStatus.Paid;
                 order.PaidAt = DateTimeOffset.UtcNow;
+                db.FunnelEvents.Add(new FunnelEvent
+                {
+                    VisitorToken = order.VisitorToken,
+                    EventName = "OrderPaid",
+                    Channel = order.Channel ?? "direct",
+                    TargetId = order.TargetId,
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
                 await db.SaveChangesAsync(cancellationToken);
             }
         }
 
         return Ok(new { code = "SUCCESS", message = "成功" });
+    }
+
+    [HttpPost("notify/lantu")]
+    public async Task<IActionResult> LantuNotify(CancellationToken cancellationToken)
+    {
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (Request.HasFormContentType)
+        {
+            var form = await Request.ReadFormAsync(cancellationToken);
+            foreach (var kv in form)
+            {
+                fields[kv.Key] = kv.Value.ToString();
+            }
+        }
+        else
+        {
+            using var reader = new StreamReader(Request.Body);
+            var rawBody = await reader.ReadToEndAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(rawBody))
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(rawBody);
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                {
+                    fields[prop.Name] = prop.Value.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? prop.Value.GetString() ?? string.Empty
+                        : prop.Value.ToString();
+                }
+            }
+        }
+
+        var payload = await paymentGateway.VerifyAndParseLantuNotifyAsync(fields, cancellationToken);
+        if (payload is null)
+        {
+            return BadRequest("FAIL");
+        }
+
+        if (payload.Code == "0")
+        {
+            var order = await db.Orders.FirstOrDefaultAsync(
+                o => o.OrderNo == payload.OutTradeNo,
+                cancellationToken);
+
+            if (order is not null && order.AmountCents == payload.TotalCents && order.Status != OrderStatus.Paid)
+            {
+                order.Status = OrderStatus.Paid;
+                order.PaidAt = DateTimeOffset.UtcNow;
+                db.FunnelEvents.Add(new FunnelEvent
+                {
+                    VisitorToken = order.VisitorToken,
+                    EventName = "OrderPaid",
+                    Channel = order.Channel ?? "direct",
+                    TargetId = order.TargetId,
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+                await db.SaveChangesAsync(cancellationToken);
+            }
+        }
+
+        return Content("SUCCESS", "text/plain");
+    }
+
+    [HttpPost("redeem")]
+    public async Task<ActionResult<object>> RedeemOrder(
+        [FromBody] RedeemOrderRequest request,
+        CancellationToken cancellationToken)
+    {
+        var rawCode = (request.Code ?? string.Empty).Trim().ToUpperInvariant().Replace(" ", "");
+        var targetCode = (request.TargetId ?? string.Empty).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(rawCode) || string.IsNullOrWhiteSpace(targetCode))
+        {
+            return BadRequest(new { message = "请输入有效的兑换码" });
+        }
+
+        var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
+        var channel = ApiHelpers.NormalizeChannel(request.Channel);
+        var isTargetPersonal = request.TargetProductType is ProductType.PersonalDeepReport or ProductType.PersonalPlusCoupleBundle;
+
+        if (isTargetPersonal)
+        {
+            var exists = await db.TestSessions.AnyAsync(s => s.ShareCode == targetCode, cancellationToken);
+            if (!exists) return NotFound(new { message = "测评记录不存在" });
+        }
+        else
+        {
+            var compat = await db.CompatibilityRecords.FirstOrDefaultAsync(c => c.InviteCode == targetCode, cancellationToken);
+            if (compat is null || compat.PartnerSessionId is null)
+            {
+                return BadRequest(new { message = "双人合盘尚未完成配对，请先完成好友配对" });
+            }
+        }
+
+        var redeem = await db.RedeemCodes.FirstOrDefaultAsync(r => r.Code == rawCode, cancellationToken);
+        if (redeem is null)
+        {
+            return BadRequest(new { message = "兑换码不存在，请核对后重试" });
+        }
+        if (redeem.IsUsed)
+        {
+            return BadRequest(new { message = "该兑换码已被核销使用" });
+        }
+
+        if (isTargetPersonal && redeem.ProductType == ProductType.CoupleCompatibilityReport)
+        {
+            return BadRequest(new { message = "该兑换码仅限用于解锁「双人合盘说明书」" });
+        }
+        if (!isTargetPersonal && redeem.ProductType != ProductType.CoupleCompatibilityReport)
+        {
+            return BadRequest(new { message = "该兑换码仅限用于解锁「个人深度卷宗」" });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var order = new Order
+        {
+            OrderNo = $"MPR{DateTime.UtcNow:yyyyMMddHHmmss}{ApiHelpers.GenerateCode(4)}",
+            VisitorToken = visitorToken,
+            ProductType = redeem.ProductType,
+            TargetId = targetCode,
+            AmountCents = 0,
+            Status = OrderStatus.Paid,
+            PayChannel = PayChannel.RedeemCode,
+            RecoveryPin = ApiHelpers.GeneratePin(),
+            Channel = channel,
+            CreatedAt = now,
+            PaidAt = now
+        };
+
+        redeem.IsUsed = true;
+        redeem.UsedByVisitorToken = visitorToken;
+        redeem.UsedTargetId = targetCode;
+        redeem.UsedOrderNo = order.OrderNo;
+        redeem.UsedAt = now;
+
+        db.Orders.Add(order);
+        db.FunnelEvents.Add(new FunnelEvent
+        {
+            VisitorToken = visitorToken,
+            EventName = "OrderPaid",
+            Channel = channel,
+            TargetId = targetCode,
+            CreatedAt = now
+        });
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Ok(new
+        {
+            orderNo = order.OrderNo,
+            status = order.Status,
+            productType = order.ProductType,
+            targetId = order.TargetId,
+            recoveryPin = order.RecoveryPin,
+            paidAt = order.PaidAt
+        });
     }
 
     [HttpPost("recover")]

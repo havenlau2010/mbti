@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Clock, Users, Compass } from 'lucide-vue-next'
 import { api, type QuestionnaireSummary } from '../api/client'
+import { trackFunnelEvent } from '../utils/tracking'
 
 const router = useRouter()
 const questionnaires = ref<QuestionnaireSummary[]>([])
@@ -25,6 +26,7 @@ const showcaseTypes = [
 ]
 
 onMounted(async () => {
+  trackFunnelEvent('HomeView')
   try {
     questionnaires.value = await api.getQuestionnaires()
   } catch (err) {

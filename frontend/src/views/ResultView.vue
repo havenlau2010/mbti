@@ -389,7 +389,7 @@ async function handlePairPartner() {
           @click="checkoutOpen = true"
         >
           <Lock class="h-4 w-4 text-[#D4AF37]" />
-          <span>启封完整深度长卷（{{ formatYuan(report.unlockPriceCents) }} 起 · 可选 ¥24.9 赠 2 次合盘券）</span>
+          <span>启封完整深度长卷（{{ formatYuan(report.unlockPriceCents) }} 起 · 可选 {{ formatYuan(report.bundlePriceCents || 1690) }} 赠 2 次合盘券）</span>
         </button>
       </section>
 
@@ -531,6 +531,7 @@ async function handlePairPartner() {
       product-type="PersonalDeepReport"
       :target-id="report.shareCode"
       :amount-cents="report.unlockPriceCents"
+      :bundle-amount-cents="report.bundlePriceCents"
       :title="`${report.profile.fullTypeCode} 个人荣格八维精解长卷`"
       @close="checkoutOpen = false"
       @unlocked="fetchReport"

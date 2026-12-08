@@ -30,7 +30,11 @@ builder.Services.AddSingleton<IReportGenerator, TemplateReportGenerator>();
 builder.Services.AddScoped<IAiInsightService, OpenAiCompatibleInsightService>();
 
 var paymentProvider = builder.Configuration["Payment:Provider"] ?? "Mock";
-if (string.Equals(paymentProvider, "WeChatV3", StringComparison.OrdinalIgnoreCase))
+if (string.Equals(paymentProvider, "Lantu", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<IPaymentGateway, LantuPayGateway>();
+}
+else if (string.Equals(paymentProvider, "WeChatV3", StringComparison.OrdinalIgnoreCase))
 {
     builder.Services.AddScoped<IPaymentGateway, WeChatPayV3Gateway>();
 }
@@ -71,7 +75,48 @@ using (var scope = app.Services.CreateScope())
             CreatedAt TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS IX_AiFollowUps_ShareCode_VisitorToken ON AiFollowUps (ShareCode, VisitorToken);
+
+        CREATE TABLE IF NOT EXISTS RedeemCodes (
+            Id TEXT NOT NULL CONSTRAINT PK_RedeemCodes PRIMARY KEY,
+            Code TEXT NOT NULL,
+            ProductType INTEGER NOT NULL,
+            BatchNote TEXT NULL,
+            IsUsed INTEGER NOT NULL,
+            UsedByVisitorToken TEXT NULL,
+            UsedTargetId TEXT NULL,
+            UsedOrderNo TEXT NULL,
+            CreatedAt TEXT NOT NULL,
+            UsedAt TEXT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS IX_RedeemCodes_Code ON RedeemCodes (Code);
+
+        CREATE TABLE IF NOT EXISTS SupportTickets (
+            Id TEXT NOT NULL CONSTRAINT PK_SupportTickets PRIMARY KEY,
+            VisitorToken TEXT NOT NULL,
+            OrderNo TEXT NULL,
+            Contact TEXT NOT NULL,
+            Category TEXT NOT NULL,
+            Content TEXT NOT NULL,
+            Status TEXT NOT NULL,
+            AdminNote TEXT NULL,
+            CreatedAt TEXT NOT NULL,
+            ResolvedAt TEXT NULL
+        );
+        CREATE INDEX IF NOT EXISTS IX_SupportTickets_Status_CreatedAt ON SupportTickets (Status, CreatedAt);
+
+        CREATE TABLE IF NOT EXISTS FunnelEvents (
+            Id TEXT NOT NULL CONSTRAINT PK_FunnelEvents PRIMARY KEY,
+            VisitorToken TEXT NOT NULL,
+            EventName TEXT NOT NULL,
+            Channel TEXT NULL,
+            TargetId TEXT NULL,
+            CreatedAt TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS IX_FunnelEvents_EventName_CreatedAt ON FunnelEvents (EventName, CreatedAt);
+        CREATE INDEX IF NOT EXISTS IX_FunnelEvents_Channel ON FunnelEvents (Channel);
         """);
+    await EnsureColumnExistsAsync(db, "TestSessions", "Channel", "TEXT");
+    await EnsureColumnExistsAsync(db, "Orders", "Channel", "TEXT");
     await QuestionnaireSeeder.SeedAsync(db);
 }
 
@@ -79,3 +124,37 @@ app.UseCors("FrontendPolicy");
 app.MapControllers();
 
 app.Run();
+
+static async Task EnsureColumnExistsAsync(MbtiDbContext db, string tableName, string columnName, string columnType)
+{
+    var conn = db.Database.GetDbConnection();
+    var shouldClose = conn.State != System.Data.ConnectionState.Open;
+    if (shouldClose)
+    {
+        await conn.OpenAsync();
+    }
+    try
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"PRAGMA table_info({tableName});";
+        using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            var existingName = reader["name"]?.ToString();
+            if (string.Equals(existingName, columnName, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+        }
+        using var alterCmd = conn.CreateCommand();
+        alterCmd.CommandText = $"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnType};";
+        await alterCmd.ExecuteNonQueryAsync();
+    }
+    finally
+    {
+        if (shouldClose)
+        {
+            await conn.CloseAsync();
+        }
+    }
+}

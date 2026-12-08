@@ -19,5 +19,9 @@ public enum PayChannel
     Mock = 0,
     WeChatH5 = 1,
     WeChatNative = 2,
-    Alipay = 3
+    Alipay = 3,
+    RedeemCode = 4,
+    BundleVoucher = 5,
+    LantuWxNative = 6,
+    LantuWxH5 = 7
 }

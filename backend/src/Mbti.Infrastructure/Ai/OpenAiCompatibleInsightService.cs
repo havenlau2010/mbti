@@ -64,6 +64,41 @@ public class OpenAiCompatibleInsightService(
         return new AiInsightReply(BuildFallbackAnswer(session, scores, question), true, "mindprism-rule-coach");
     }
 
+    public async Task<AiInsightReply> AnswerCoupleFollowUpAsync(
+        CompatibilityRecord record,
+        TestSession initiator,
+        TestSession partner,
+        AssessmentScores initiatorScores,
+        AssessmentScores partnerScores,
+        string question,
+        CancellationToken cancellationToken = default)
+    {
+        var nameA = string.IsNullOrWhiteSpace(initiator.Nickname) ? initiator.ResultType : $"{initiator.Nickname}({initiator.ResultType}-{initiator.IdentityVariant})";
+        var nameB = string.IsNullOrWhiteSpace(partner.Nickname) ? partner.ResultType : $"{partner.Nickname}({partner.ResultType}-{partner.IdentityVariant})";
+        var stackA = initiatorScores.FunctionStack.Count >= 2 ? string.Join("->", initiatorScores.FunctionStack.Take(2)) : string.Join("->", MbtiCatalog.GetProfile(initiator.ResultType).FunctionStack.Take(2));
+        var stackB = partnerScores.FunctionStack.Count >= 2 ? string.Join("->", partnerScores.FunctionStack.Take(2)) : string.Join("->", MbtiCatalog.GetProfile(partner.ResultType).FunctionStack.Take(2));
+
+        var prompt = $"""
+            你是「心镜 · MindPrism」的双人关系心理参谋。请结合以下两人的 MBTI 与荣格八维合盘参数，针对提问给出约 200–280 字、可直接照做的中文沟通建议与 1 句可直接发给对方的破冰话术：
+            发起方：{nameA}（主副功能：{stackA}）
+            搭档方：{nameB}（主副功能：{stackB}）
+            契合指数：{record.OverallScore}% · 关系原型：{record.RelationArchetype}
+            用户提问：{question}
+            要求：点破双方的认知频道差异，语气温暖中立、不偏袒任何一方，不使用 Markdown 标题。
+            """;
+
+        var remote = await TryCallOpenAiAsync(prompt, cancellationToken);
+        if (remote is not null)
+        {
+            return new AiInsightReply(remote, false, Model);
+        }
+
+        return new AiInsightReply(
+            BuildFallbackCoupleAnswer(initiator, partner, record, question),
+            true,
+            "mindprism-rule-coach");
+    }
+
     private async Task<string?> TryCallOpenAiAsync(string userPrompt, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(ApiKey))
@@ -198,5 +233,45 @@ public class OpenAiCompatibleInsightService(
         return $"结合你的 {fullCode}（{profile.Title}）认知画像来拆解这个问题：\n" +
                $"你最顺手的底层武器是主导功能 {dom} 与辅助功能 {aux}，而盲点集中在 {blind}。处理当前问题时，建议先用 {dom} 看清你真正想要的核心结果，再借由 {aux} 拆出今天就能落地的第一步小动作（控制在 20 分钟内可完成）。\n" +
                $"同时避开「{profile.BlindSpots.FirstOrDefault() ?? "过度追求一次到位"}」的陷阱，先完成、再微调，你会很快找回掌控感。";
+    }
+
+    private static string BuildFallbackCoupleAnswer(
+        TestSession a,
+        TestSession b,
+        CompatibilityRecord record,
+        string question)
+    {
+        var typeA = $"{a.ResultType}-{a.IdentityVariant}";
+        var typeB = $"{b.ResultType}-{b.IdentityVariant}";
+        var nameA = string.IsNullOrWhiteSpace(a.Nickname) ? typeA : $"{a.Nickname}({typeA})";
+        var nameB = string.IsNullOrWhiteSpace(b.Nickname) ? typeB : $"{b.Nickname}({typeB})";
+        var sameF = a.ResultType.Length >= 3 && b.ResultType.Length >= 3 && a.ResultType[2] == b.ResultType[2];
+        var sameJ = a.ResultType.Length >= 4 && b.ResultType.Length >= 4 && a.ResultType[3] == b.ResultType[3];
+        var q = question.Trim();
+
+        if (q.Contains("吵架") || q.Contains("冷战") || q.Contains("生气") || q.Contains("矛盾") || q.Contains("破冰"))
+        {
+            var tfTip = sameF
+                ? "你们同频点在于价值判断接近，但容易在情绪高峰期互相憋着等对方先低头。"
+                : "T 型方在急着找「谁对谁错/怎么解决」，而 F 型方其实在等一句「我看见你委屈了」。";
+            return $"针对 {nameA} 与 {nameB}（「{record.RelationArchetype}」· {record.OverallScore}%）的冲突破冰建议：\n" +
+                   $"1. 识别错位：{tfTip}\n" +
+                   $"2. 30 分钟降温约定：谁先觉察到语气变硬，就主动喊停，避免用绝对化字眼翻旧账；\n" +
+                   $"3. 可直接复制的破冰话术：「刚才我有点着急了，但我更在乎我们俩的感受。等会冷静 20 分钟，我带你去吃点喜欢的，我们好好抱一下再聊这件事？」";
+        }
+
+        if (q.Contains("约会") || q.Contains("礼物") || q.Contains("旅行") || q.Contains("规划") || q.Contains("相处"))
+        {
+            var jpTip = sameJ
+                ? "你们对确定性/随性的节奏一致，重点在于提前对齐彼此的体力电量。"
+                : "J 型方负责把关键车票/酒店底线定稳，P 型方负责在行程里留出 30% 的惊喜探索空间，彼此都不必互相勉强。";
+            return $"结合 {nameA} 与 {nameB} 的日常相处节奏：{jpTip}\n" +
+                   $"平时沟通时，一方先用 1 句话说清「今天需要情绪陪伴还是具体建议」，另一方接住后，日常摩擦至少能减少一大半。";
+        }
+
+        return $"从 {nameA} × {nameB}（「{record.RelationArchetype}」· 契合度 {record.OverallScore}%）的互动模式来看：\n" +
+               $"1. 你们在核心视角上自带互补张力，处理这个问题时，不要试图把对方改造成和自己一样；\n" +
+               $"2. 建议先由更擅长共情或表达的一方打开对话窗口，用「我希望我们……」替代「你为什么总是……」，再用具体的 1 件小行动把共识落地。\n" +
+               $"可直接发送的一句话：「我们性格频道不太一样，但我想更懂你一点，今晚方便聊聊这件事你的真实想法吗？」";
     }
 }

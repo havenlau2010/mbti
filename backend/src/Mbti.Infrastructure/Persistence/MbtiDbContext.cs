@@ -11,6 +11,9 @@ public class MbtiDbContext(DbContextOptions<MbtiDbContext> options) : DbContext(
     public DbSet<CompatibilityRecord> CompatibilityRecords => Set<CompatibilityRecord>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<AiFollowUp> AiFollowUps => Set<AiFollowUp>();
+    public DbSet<RedeemCodeItem> RedeemCodes => Set<RedeemCodeItem>();
+    public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
+    public DbSet<FunnelEvent> FunnelEvents => Set<FunnelEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -52,6 +55,22 @@ public class MbtiDbContext(DbContextOptions<MbtiDbContext> options) : DbContext(
         modelBuilder.Entity<AiFollowUp>(entity =>
         {
             entity.HasIndex(x => new { x.ShareCode, x.VisitorToken });
+        });
+
+        modelBuilder.Entity<RedeemCodeItem>(entity =>
+        {
+            entity.HasIndex(x => x.Code).IsUnique();
+        });
+
+        modelBuilder.Entity<SupportTicket>(entity =>
+        {
+            entity.HasIndex(x => new { x.Status, x.CreatedAt });
+        });
+
+        modelBuilder.Entity<FunnelEvent>(entity =>
+        {
+            entity.HasIndex(x => new { x.EventName, x.CreatedAt });
+            entity.HasIndex(x => x.Channel);
         });
     }
 }

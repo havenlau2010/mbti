@@ -47,7 +47,9 @@ npm run dev
 
 ## 商业化与后续扩展说明
 
-- **默认定价配置**：位于 `backend/src/Mbti.Api/appsettings.json` 的 `Pricing` 节点（个人深度报告 `1990` 分 = ¥19.9，双人合盘报告 `990` 分 = ¥9.9，个人+2张合盘券组合包 `2490` 分 = ¥24.9）。
-- **接入真实微信支付 V3**：已在 `Mbti.Infrastructure.Payments.WeChatPayV3Gateway` 实现 Native 扫码 / H5 下单与 AES-GCM 异步回调解密验签；上线时将 `Payment:Provider` 设为 `WeChatV3`、`Payment:EnableSandbox` 设为 `false`，并注入 `Payment:WeChatV3` 商户参数即可。
-- **AI 定制洞察信与 3 次场景追问**：已内置 `OpenAiCompatibleInsightService`，配置 `Ai:BaseUrl` / `Ai:ApiKey` / `Ai:Model` 即可启用大模型实时生成；未配置 Key 时自动降级为本地心理学规则参谋，保证零报错运行。
+- **冷启动破冰定价**：位于 `backend/src/Mbti.Api/appsettings.json` 的 `Pricing` 节点（个人深度报告 `1290` 分 = ¥12.9，双人合盘报告 `690` 分 = ¥6.9，个人+2张合盘券组合包 `1690` 分 = ¥16.9）。
+- **接入蓝兔支付（个人直连微信官方特约商户）**：已在 `Mbti.Infrastructure.Payments.LantuPayGateway` 实现 Native 扫码 / `jump_h5` 下单与 MD5 异步回调验签（`/api/orders/notify/lantu`）；上线时将 `Payment:Provider` 设为 `Lantu`、`Payment:EnableSandbox` 设为 `false`，并注入 `Payment:Lantu:MchId` / `MerchantKey` / `NotifyUrl` 即可。
+- **接入企业微信支付 V3**：将 `Payment:Provider` 设为 `WeChatV3` 并配置 `Payment:WeChatV3` 参数即可。
+- **卡密发卡、渠道归因与防客诉工单**：支持 `/admin` 批量制码并在收银台兑换核销；支持 `?ch=xhs_01` URL 渠道归因与五步转化漏斗；页脚内置合规免责声明、可配置 ICP 备案号（`Site:IcpNumber`）与站内售后工单。
+- **AI 定制洞察信与 3 次场景追问**：个人报告与双人合盘均已接入 `OpenAiCompatibleInsightService`，配置 `Ai:BaseUrl` / `Ai:ApiKey` / `Ai:Model`（支持 DeepSeek / 阿里云百炼）即可启用大模型实时生成；未配置 Key 时自动降级为本地心理学规则参谋，保证零报错运行。
 - **后期接入微信小程序**：后端 `Mbti.Api` 可直接复用，新增小程序端登录接口将 `OpenId` 映射为当前的 `VisitorToken` 即可无缝打通数据。

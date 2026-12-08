@@ -24,4 +24,9 @@ public class MockPaymentGateway : IPaymentGateway
         IDictionary<string, string> headers,
         CancellationToken cancellationToken = default)
         => Task.FromResult<WeChatPayNotifyPayload?>(null);
+
+    public Task<LantuPayNotifyPayload?> VerifyAndParseLantuNotifyAsync(
+        IDictionary<string, string> formFields,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<LantuPayNotifyPayload?>(null);
 }

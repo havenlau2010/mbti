@@ -36,6 +36,13 @@ internal static class ApiHelpers
         }
         return "anon_" + Guid.NewGuid().ToString("N")[..12];
     }
+
+    public static string NormalizeChannel(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "direct";
+        var cleaned = new string(raw.Trim().Where(c => char.IsLetterOrDigit(c) || c == '_' || c == '-').Take(36).ToArray());
+        return string.IsNullOrEmpty(cleaned) ? "direct" : cleaned.ToLowerInvariant();
+    }
 }
 
 [ApiController]
@@ -49,7 +56,8 @@ public class AssessmentsController(
 {
     private const string PersonalLetterMarker = "__PERSONAL_LETTER__";
     private const int MaxAiFollowUps = 3;
-    private int PersonalPriceCents => configuration.GetValue("Pricing:PersonalDeepReportCents", 1990);
+    private int PersonalPriceCents => configuration.GetValue("Pricing:PersonalDeepReportCents", 1290);
+    private int BundlePriceCents => configuration.GetValue("Pricing:PersonalPlusCoupleBundleCents", 1690);
 
     [HttpPost]
     public async Task<ActionResult<object>> Submit(
@@ -73,6 +81,7 @@ public class AssessmentsController(
 
         var (resultType, variant, scores) = scoringService.Score(questionnaire, request.Answers);
         var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
+        var channel = ApiHelpers.NormalizeChannel(request.Channel);
 
         var session = new TestSession
         {
@@ -84,10 +93,19 @@ public class AssessmentsController(
             ResultType = resultType,
             IdentityVariant = variant,
             ScoresJson = JsonSerializer.Serialize(scores),
+            Channel = channel,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
         db.TestSessions.Add(session);
+        db.FunnelEvents.Add(new FunnelEvent
+        {
+            VisitorToken = visitorToken,
+            EventName = "QuizComplete",
+            Channel = channel,
+            TargetId = session.ShareCode,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
         await db.SaveChangesAsync(cancellationToken);
 
         string? completedInviteCode = null;
@@ -140,6 +158,7 @@ public class AssessmentsController(
         }
 
         var preview = reportGenerator.BuildPersonalPreview(session, scores, PersonalPriceCents);
+        preview.BundlePriceCents = BundlePriceCents;
 
         return Ok(new
         {
@@ -164,6 +183,7 @@ public class AssessmentsController(
 
         var scores = JsonSerializer.Deserialize<AssessmentScores>(session.ScoresJson) ?? new AssessmentScores();
         var preview = reportGenerator.BuildPersonalPreview(session, scores, PersonalPriceCents);
+        preview.BundlePriceCents = BundlePriceCents;
         var visitorToken = ApiHelpers.ResolveVisitorToken(Request);
 
         var isPaid = await db.Orders.AsNoTracking().AnyAsync(
